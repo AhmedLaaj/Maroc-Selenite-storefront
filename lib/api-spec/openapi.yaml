@@ -558,6 +558,8 @@ components:
           type: string
         name:
           $ref: "#/components/schemas/Localized"
+        description:
+          $ref: "#/components/schemas/Localized"
         sortOrder:
           type: integer
       required: [id, slug, name, sortOrder]
@@ -570,6 +572,8 @@ components:
         slug:
           type: string
         name:
+          $ref: "#/components/schemas/Localized"
+        description:
           $ref: "#/components/schemas/Localized"
         sortOrder:
           type: integer
@@ -602,6 +606,9 @@ components:
           nullable: true
         price:
           type: integer
+        compareAtPrice:
+          type: integer
+          nullable: true
         published:
           type: boolean
         sortOrder:
@@ -631,6 +638,9 @@ components:
           nullable: true
         price:
           type: integer
+        compareAtPrice:
+          type: integer
+          nullable: true
         published:
           type: boolean
         sortOrder:
@@ -658,6 +668,9 @@ components:
           nullable: true
         price:
           type: integer
+        compareAtPrice:
+          type: integer
+          nullable: true
         published:
           type: boolean
         sortOrder:

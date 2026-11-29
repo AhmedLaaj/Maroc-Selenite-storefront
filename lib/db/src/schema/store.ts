@@ -20,6 +20,7 @@ export const categoriesTable = pgTable("categories", {
   parentId: text("parent_id"),
   slug: text("slug").notNull().unique(),
   name: jsonb("name").$type<Localized>().notNull(),
+  description: jsonb("description").$type<Localized>().notNull().default({ fr: "", en: "", ar: "" }),
   sortOrder: integer("sort_order").notNull().default(0),
 });
 
@@ -28,6 +29,7 @@ export const productsTable = pgTable("products", {
   slug: text("slug").notNull().unique(),
   categoryId: text("category_id"),
   price: integer("price").notNull(),
+  compareAtPrice: integer("compare_at_price"),
   published: boolean("published").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
   tone: text("tone").notNull().default("mineral"),

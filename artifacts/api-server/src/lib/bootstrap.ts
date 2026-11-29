@@ -4,6 +4,7 @@ import path from "node:path";
 import { pool } from "@workspace/db";
 import { ensureUploadDirs, uploadRoot, writePlainImage, writeProductImages } from "./images";
 import type { Corner } from "./images";
+import { demoProductIds, oldCategories, oldProducts } from "./old-catalog";
 
 const localized = (fr: string, en: string, ar: string) => ({ fr, en, ar });
 
@@ -16,6 +17,7 @@ async function ensureSchema() {
       watermark_corner text NOT NULL DEFAULT 'bottom-right',
       watermark_opacity real NOT NULL DEFAULT 0.72
     );
+    ALTER TABLE settings ADD COLUMN IF NOT EXISTS catalog_version integer NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS home_content (
       id integer PRIMARY KEY,
       document jsonb NOT NULL
@@ -25,13 +27,16 @@ async function ensureSchema() {
       parent_id text,
       slug text NOT NULL UNIQUE,
       name jsonb NOT NULL,
+      description jsonb NOT NULL DEFAULT '{"fr":"","en":"","ar":""}'::jsonb,
       sort_order integer NOT NULL DEFAULT 0
     );
+    ALTER TABLE categories ADD COLUMN IF NOT EXISTS description jsonb NOT NULL DEFAULT '{"fr":"","en":"","ar":""}'::jsonb;
     CREATE TABLE IF NOT EXISTS products (
       id text PRIMARY KEY,
       slug text NOT NULL UNIQUE,
       category_id text,
       price integer NOT NULL,
+      compare_at_price integer,
       published boolean NOT NULL DEFAULT true,
       sort_order integer NOT NULL DEFAULT 0,
       tone text NOT NULL DEFAULT 'mineral',
@@ -39,6 +44,7 @@ async function ensureSchema() {
       subtitle jsonb NOT NULL,
       description jsonb NOT NULL
     );
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS compare_at_price integer;
     CREATE TABLE IF NOT EXISTS product_images (
       id text PRIMARY KEY,
       product_id text NOT NULL,
@@ -199,10 +205,68 @@ async function seed() {
   }
 }
 
+async function applyOldCatalog() {
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(481516)");
+    const version = await client.query("SELECT catalog_version FROM settings WHERE id = 1");
+    if (!version.rowCount) return;
+    const current = Number(version.rows[0].catalog_version);
+    await client.query("BEGIN");
+    if (current < 1) {
+      for (const category of oldCategories) {
+        await client.query(
+          `INSERT INTO categories (id, parent_id, slug, name, description, sort_order)
+           VALUES ($1, NULL, $2, $3, $4, $5)
+           ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, sort_order = EXCLUDED.sort_order`,
+          [category.id, category.slug, JSON.stringify(category.name), JSON.stringify(category.description), category.sort],
+        );
+      }
+    }
+    for (const product of oldProducts) {
+      await client.query(
+        `INSERT INTO products (id, slug, category_id, price, compare_at_price, published, sort_order, tone, title, subtitle, description)
+         VALUES ($1,$2,$3,$4,$5,true,$6,'mineral',$7,$8,$9)
+         ON CONFLICT (slug) DO NOTHING`,
+        [product.id, product.slug, product.categoryId, product.price, product.compareAt, product.sort, JSON.stringify(product.title), JSON.stringify(product.subtitle), JSON.stringify(product.description)],
+      );
+    }
+    // The first two book ends were stored in the opposite order from the old page.
+    // Correct that pair only while those prices are still swapped, so a later edit stays.
+    await client.query(
+      `UPDATE products SET price = 11 WHERE id = 'book-ends-1' AND price = 8
+       AND EXISTS (SELECT 1 FROM products AS other WHERE other.id = 'book-ends-2' AND other.price = 11)`,
+    );
+    await client.query(
+      `UPDATE products SET price = 8 WHERE id = 'book-ends-2' AND price = 11
+       AND EXISTS (SELECT 1 FROM products AS other WHERE other.id = 'book-ends-1' AND other.price = 11)`,
+    );
+    if (current >= 1) {
+      await client.query("COMMIT");
+      return;
+    }
+    await client.query("UPDATE products SET published = false WHERE id = ANY($1::text[])", [demoProductIds]);
+    await client.query(
+      `DELETE FROM categories WHERE id = ANY($1::text[])
+       AND NOT EXISTS (SELECT 1 FROM products WHERE products.category_id = categories.id AND products.published = true)`,
+      [["selenite", "vessels", "objects", "sculptures"]],
+    );
+    await client.query("UPDATE settings SET catalog_version = 1 WHERE id = 1");
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(481516)").catch(() => undefined);
+    client.release();
+  }
+}
+
 export async function bootstrap() {
   await ensureUploadDirs();
   await ensureSchema();
   await seed();
+  await applyOldCatalog();
 }
 
 export async function rebuildWatermarks(watermarkPath: string | null, corner: Corner, opacity: number) {

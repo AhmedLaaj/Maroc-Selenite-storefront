@@ -1,19 +1,37 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
+import { aboutParagraphs, defaultHeroHref, defaultHeroImage, defaultHeroTitle, promises } from "@/site-content";
 import "./admin.css";
 
 type Localized = { fr: string; en: string; ar: string };
-type Category = { id: string; parentId: string | null; slug: string; name: Localized; sortOrder: number };
+type Category = { id: string; parentId: string | null; slug: string; name: Localized; description: Localized; sortOrder: number };
 type ProductImage = { id: string; original: string; published: string };
 type Product = {
-  id: string; slug: string; categoryId: string | null; price: number; published: boolean; sortOrder: number; tone: string;
+  id: string; slug: string; categoryId: string | null; price: number; compareAtPrice: number | null; published: boolean; sortOrder: number; tone: string;
   title: Localized; subtitle: Localized; description: Localized; images: ProductImage[];
 };
-type HomeTile = { label: Localized; title: Localized; image: string; href: string };
+type HomePromise = { title: Localized; text: Localized };
 type HomeContent = {
-  announcement: Localized; heroKicker: Localized; heroTitle: Localized; heroIntro: Localized; heroImage: string;
-  tiles: HomeTile[]; editorialKicker: Localized; editorialTitle: Localized; editorialText: Localized; editorialImage: string;
-  featuredProductIds: string[];
+  layout?: string;
+  announcement?: Localized;
+  heroTitle?: Localized;
+  heroImage?: string;
+  heroHref?: string;
+  promises?: HomePromise[];
+  about?: Localized[];
+  newCollectionIds?: string[];
+  popularIds?: string[];
+};
+type LiveHome = {
+  layout: "live";
+  announcement: Localized;
+  heroTitle: Localized;
+  heroImage: string;
+  heroHref: string;
+  promises: HomePromise[];
+  about: Localized[];
+  newCollectionIds: string[];
+  popularIds: string[];
 };
 type Store = {
   settings: { previewNotice: boolean; watermarkUrl: string | null; watermarkCorner: string; watermarkOpacity: number };
@@ -142,50 +160,83 @@ function Login({ onSuccess }: { onSuccess: () => void }) {
   return <main className="admin-login"><form onSubmit={submit}><div className="eyebrow">MAROC SÉLÉNITE</div><h1>Backoffice</h1><div className="form-field"><label htmlFor="admin-password">Mot de passe</label><input id="admin-password" name="password" type="password" required data-testid="input-admin-password" /></div>{error && <p className="admin-error">{error}</p>}<button className="button-primary" data-testid="button-admin-login">Entrer</button></form></main>;
 }
 
-function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: HomeContent, previewNotice: boolean) => void; onUpload: (file: File) => Promise<{ url: string }> }) {
+function copyText(value: Localized): Localized {
+  return { fr: value.fr, en: value.en, ar: value.ar };
+}
+
+function asLive(stored: HomeContent | null): LiveHome {
+  const live = stored?.layout === "live" ? stored : null;
+  return {
+    layout: "live",
+    announcement: stored?.announcement ? copyText(stored.announcement) : emptyText(),
+    heroTitle: live?.heroTitle ? copyText(live.heroTitle) : copyText(defaultHeroTitle),
+    heroImage: live?.heroImage || stored?.heroImage || defaultHeroImage,
+    heroHref: live?.heroHref || defaultHeroHref,
+    promises: live?.promises?.length === 3
+      ? live.promises.map((item) => ({ title: copyText(item.title), text: copyText(item.text) }))
+      : promises.map((item) => ({ title: copyText(item.title), text: copyText(item.text) })),
+    about: live?.about?.length ? live.about.map(copyText) : aboutParagraphs.map(copyText),
+    newCollectionIds: [...(live?.newCollectionIds || [])],
+    popularIds: [...(live?.popularIds || [])],
+  };
+}
+
+function ProductPicks({ label, ids, products, onChange }: { label: string; ids: string[]; products: Product[]; onChange: (ids: string[]) => void }) {
+  const published = products.filter((product) => product.published);
+  const toggle = (id: string) => {
+    if (ids.includes(id)) onChange(ids.filter((item) => item !== id));
+    else if (ids.length < 4) onChange([...ids, id]);
+  };
+  return <div className="form-field">
+    <label>{label}</label>
+    {published.map((product) => {
+      const selected = ids.includes(product.id);
+      return <label key={product.id} className="admin-row">
+        <span>{product.title.fr} · {product.price} USD{selected ? ` · ${ids.indexOf(product.id) + 1}` : ""}</span>
+        <input type="checkbox" checked={selected} disabled={!selected && ids.length >= 4} onChange={() => toggle(product.id)} />
+      </label>;
+    })}
+  </div>;
+}
+
+function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: LiveHome, previewNotice: boolean) => void; onUpload: (file: File) => Promise<{ url: string }> }) {
   const [previewNotice, setPreviewNotice] = useState(store.settings.previewNotice);
-  const [home, setHome] = useState<HomeContent>(store.home || {
-    announcement: emptyText(), heroKicker: emptyText(), heroTitle: emptyText(), heroIntro: emptyText(), heroImage: "",
-    tiles: [0, 1, 2].map(() => ({ label: emptyText(), title: emptyText(), image: "", href: "/collections/maison" })),
-    editorialKicker: emptyText(), editorialTitle: emptyText(), editorialText: emptyText(), editorialImage: "", featuredProductIds: [],
-  });
-  useEffect(() => { if (store.home) setHome(store.home); setPreviewNotice(store.settings.previewNotice); }, [store.home, store.settings.previewNotice]);
-  const setTile = (index: number, patch: Partial<HomeTile>) => setHome({ ...home, tiles: home.tiles.map((tile, tileIndex) => tileIndex === index ? { ...tile, ...patch } : tile) });
-  const uploadInto = async (file: File | undefined, apply: (url: string) => void) => {
+  const [home, setHome] = useState<LiveHome>(() => asLive(store.home));
+  useEffect(() => { setHome(asLive(store.home)); setPreviewNotice(store.settings.previewNotice); }, [store.home, store.settings.previewNotice]);
+  const uploadInto = async (file: File | undefined) => {
     if (!file) return;
     const uploaded = await onUpload(file);
-    apply(uploaded.url);
+    setHome((current) => ({ ...current, heroImage: uploaded.url }));
   };
+  const setPromise = (index: number, patch: Partial<HomePromise>) => setHome((current) => ({
+    ...current,
+    promises: current.promises.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item),
+  }));
   return <form onSubmit={(event) => { event.preventDefault(); onSave(home, previewNotice); }}>
     <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Accueil</h1>
     <label className="admin-row"><span>Afficher l’annonce d’aperçu</span><input type="checkbox" checked={previewNotice} onChange={(event) => setPreviewNotice(event.target.checked)} data-testid="input-preview-notice" /></label>
     <TextFields label="Annonce" value={home.announcement} onChange={(announcement) => setHome({ ...home, announcement })} />
-    <TextFields label="Surtitre" value={home.heroKicker} onChange={(heroKicker) => setHome({ ...home, heroKicker })} />
-    <TextFields label="Titre (deuxième ligne en italique)" value={home.heroTitle} onChange={(heroTitle) => setHome({ ...home, heroTitle })} />
-    <TextFields label="Introduction" value={home.heroIntro} onChange={(heroIntro) => setHome({ ...home, heroIntro })} />
-    <div className="form-field"><label>Image du hero</label><input value={home.heroImage} onChange={(event) => setHome({ ...home, heroImage: event.target.value })} /><input type="file" accept="image/*" onChange={(event) => uploadInto(event.target.files?.[0], (heroImage) => setHome({ ...home, heroImage }))} /></div>
-    {home.tiles.slice(0, 3).map((tile, index) => <div className="admin-card" key={index}>
-      <h2>Vignette {index + 1}</h2>
-      <TextFields label="Étiquette" value={tile.label} onChange={(label) => setTile(index, { label })} />
-      <TextFields label="Titre" value={tile.title} onChange={(title) => setTile(index, { title })} />
-      <div className="form-field"><label>Lien</label><input value={tile.href} onChange={(event) => setTile(index, { href: event.target.value })} /></div>
-      <div className="form-field"><label>Image</label><input value={tile.image} onChange={(event) => setTile(index, { image: event.target.value })} /><input type="file" accept="image/*" onChange={(event) => uploadInto(event.target.files?.[0], (image) => setTile(index, { image }))} /></div>
+    <TextFields label="Titre du hero" value={home.heroTitle} onChange={(heroTitle) => setHome({ ...home, heroTitle })} />
+    <div className="form-field"><label htmlFor="hero-link">Lien du bouton</label><select id="hero-link" value={home.heroHref} onChange={(event) => setHome({ ...home, heroHref: event.target.value })}>{store.categories.map((category) => <option key={category.id} value={`/collections/${category.slug}`}>{category.name.fr}</option>)}</select></div>
+    <div className="form-field"><label>Image du hero</label>{home.heroImage && <img src={home.heroImage} alt="" style={{ width: 160, height: 100, objectFit: "cover" }} />}<input type="file" accept="image/*" onChange={(event) => uploadInto(event.target.files?.[0])} /></div>
+    {home.promises.map((item, index) => <div className="admin-card" key={index}>
+      <h2>Promesse {index + 1}</h2>
+      <TextFields label="Titre" value={item.title} onChange={(title) => setPromise(index, { title })} />
+      <TextFields label="Texte" value={item.text} onChange={(text) => setPromise(index, { text })} />
     </div>)}
-    <TextFields label="Bandeau — surtitre" value={home.editorialKicker} onChange={(editorialKicker) => setHome({ ...home, editorialKicker })} />
-    <TextFields label="Bandeau — titre" value={home.editorialTitle} onChange={(editorialTitle) => setHome({ ...home, editorialTitle })} />
-    <TextFields label="Bandeau — texte" value={home.editorialText} onChange={(editorialText) => setHome({ ...home, editorialText })} />
-    <div className="form-field"><label>Image du bandeau</label><input value={home.editorialImage} onChange={(event) => setHome({ ...home, editorialImage: event.target.value })} /><input type="file" accept="image/*" onChange={(event) => uploadInto(event.target.files?.[0], (editorialImage) => setHome({ ...home, editorialImage }))} /></div>
-    <div className="form-field"><label>Pièces mises en avant</label>{store.products.map((product) => <label key={product.id} className="admin-row"><span>{product.title.fr}</span><input type="checkbox" checked={home.featuredProductIds.includes(product.id)} onChange={(event) => setHome({ ...home, featuredProductIds: event.target.checked ? [...home.featuredProductIds, product.id] : home.featuredProductIds.filter((item) => item !== product.id) })} /></label>)}</div>
+    {home.about.map((paragraph, index) => <TextFields key={index} label={`À propos ${index + 1}`} value={paragraph} onChange={(next) => setHome({ ...home, about: home.about.map((item, itemIndex) => itemIndex === index ? next : item) })} />)}
+    <ProductPicks label="Nouvelle collection (4 maximum)" ids={home.newCollectionIds} products={store.products} onChange={(newCollectionIds) => setHome({ ...home, newCollectionIds })} />
+    <ProductPicks label="Pièces appréciées (4 maximum)" ids={home.popularIds} products={store.products} onChange={(popularIds) => setHome({ ...home, popularIds })} />
     <button className="button-primary" data-testid="button-save-home">Enregistrer l’accueil</button>
   </form>;
 }
 
 function CategoriesEditor({ store, onCreate, onUpdate, onDelete }: { store: Store; onCreate: (body: Omit<Category, "id">) => void; onUpdate: (id: string, body: Omit<Category, "id">) => void; onDelete: (id: string) => void }) {
-  const [draft, setDraft] = useState<Omit<Category, "id">>({ parentId: null, slug: "", name: emptyText(), sortOrder: store.categories.length + 1 });
+  const [draft, setDraft] = useState<Omit<Category, "id">>({ parentId: null, slug: "", name: emptyText(), description: emptyText(), sortOrder: store.categories.length + 1 });
   return <section>
     <div className="eyebrow">CATALOGUE</div><h1>Catégories</h1>
     {store.categories.map((category) => <CategoryForm key={category.id} category={category} categories={store.categories} onUpdate={onUpdate} onDelete={onDelete} />)}
-    <form className="admin-card" onSubmit={(event) => { event.preventDefault(); onCreate(draft); setDraft({ parentId: null, slug: "", name: emptyText(), sortOrder: store.categories.length + 1 }); }}>
+    <form className="admin-card" onSubmit={(event) => { event.preventDefault(); onCreate(draft); setDraft({ parentId: null, slug: "", name: emptyText(), description: emptyText(), sortOrder: store.categories.length + 1 }); }}>
       <h2>Nouvelle catégorie</h2>
       <CategoryFields value={draft} categories={store.categories} selfId="" onChange={setDraft} />
       <button className="button-primary">Ajouter</button>
@@ -205,6 +256,7 @@ function CategoryForm({ category, categories, onUpdate, onDelete }: { category: 
 function CategoryFields({ value, categories, selfId, onChange }: { value: Omit<Category, "id">; categories: Category[]; selfId: string; onChange: (value: Omit<Category, "id">) => void }) {
   return <>
     <TextFields label="Nom" value={value.name} onChange={(name) => onChange({ ...value, name })} />
+    <TextFields label="Description" value={value.description || emptyText()} onChange={(description) => onChange({ ...value, description })} />
     <div className="lang-grid">
       <div className="form-field"><label>Slug</label><input value={value.slug} onChange={(event) => onChange({ ...value, slug: event.target.value })} required /></div>
       <div className="form-field"><label>Parent</label><select value={value.parentId || ""} onChange={(event) => onChange({ ...value, parentId: event.target.value || null })}><option value="">Aucun</option>{categories.filter((item) => item.id !== selfId).map((item) => <option key={item.id} value={item.id}>{item.name.fr}</option>)}</select></div>
@@ -225,7 +277,7 @@ function ProductsEditor({ store, id, open, onCreate, onUpdate, onDelete, onUploa
   if (!id) return <section>
     <div className="eyebrow">CATALOGUE</div><h1>Produits</h1>
     <button className="button-primary" onClick={() => open("new")}>Nouveau produit</button>
-    <div style={{ marginTop: 18 }}>{store.products.map((item) => <button key={item.id} className="admin-row" onClick={() => open(item.id)} style={{ width: "100%", background: "transparent", border: 0, color: "inherit", cursor: "pointer" }}><span>{item.title.fr}</span><span>{item.price} MAD · {item.published ? "publié" : "masqué"}</span></button>)}</div>
+    <div style={{ marginTop: 18 }}>{store.products.map((item) => <button key={item.id} className="admin-row" onClick={() => open(item.id)} style={{ width: "100%", background: "transparent", border: 0, color: "inherit", cursor: "pointer" }}><span>{item.title.fr}</span><span>{item.price} USD · {item.published ? "publié" : "masqué"}</span></button>)}</div>
   </section>;
   if (id !== "new" && !product) return <section><h1>Produit introuvable</h1></section>;
   return <ProductForm product={product ?? null} categories={store.categories} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} onUpload={onUpload} onDeleteImage={onDeleteImage} />;
@@ -239,7 +291,7 @@ function ProductForm({ product, categories, onCreate, onUpdate, onDelete, onUplo
   onUpload: (id: string, file: File) => Promise<void>;
   onDeleteImage: (id: string) => void;
 }) {
-  const [value, setValue] = useState<Omit<Product, "id" | "images">>(() => product ? (({ id: _id, images: _images, ...rest }) => rest)(product) : { slug: "", categoryId: null, price: 0, published: false, sortOrder: 0, tone: "mineral", title: emptyText(), subtitle: emptyText(), description: emptyText() });
+  const [value, setValue] = useState<Omit<Product, "id" | "images">>(() => product ? (({ id: _id, images: _images, ...rest }) => rest)(product) : { slug: "", categoryId: null, price: 0, compareAtPrice: null, published: false, sortOrder: 0, tone: "mineral", title: emptyText(), subtitle: emptyText(), description: emptyText() });
   useEffect(() => { if (product) setValue((({ id: _id, images: _images, ...rest }) => rest)(product)); }, [product]);
   const save = (event: FormEvent) => { event.preventDefault(); if (product) onUpdate(product.id, value); else onCreate(value); };
   return <form onSubmit={save}>
@@ -249,7 +301,8 @@ function ProductForm({ product, categories, onCreate, onUpdate, onDelete, onUplo
     <TextFields label="Description" value={value.description} onChange={(description) => setValue({ ...value, description })} />
     <div className="lang-grid">
       <div className="form-field"><label>Slug</label><input value={value.slug} required onChange={(event) => setValue({ ...value, slug: event.target.value })} /></div>
-      <div className="form-field"><label>Prix MAD</label><input type="number" min={0} value={value.price} onChange={(event) => setValue({ ...value, price: Number(event.target.value) })} /></div>
+      <div className="form-field"><label>Prix USD</label><input type="number" min={0} value={value.price} onChange={(event) => setValue({ ...value, price: Number(event.target.value) })} /></div>
+      <div className="form-field"><label>Ancien prix USD</label><input type="number" min={0} value={value.compareAtPrice ?? ""} onChange={(event) => setValue({ ...value, compareAtPrice: event.target.value === "" ? null : Number(event.target.value) })} /></div>
       <div className="form-field"><label>Catégorie</label><select value={value.categoryId || ""} onChange={(event) => setValue({ ...value, categoryId: event.target.value || null })}><option value="">Aucune</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parentId ? "— " : ""}{category.name.fr}</option>)}</select></div>
       <div className="form-field"><label>Ordre</label><input type="number" value={value.sortOrder} onChange={(event) => setValue({ ...value, sortOrder: Number(event.target.value) })} /></div>
       <div className="form-field"><label>Ton</label><select value={value.tone} onChange={(event) => setValue({ ...value, tone: event.target.value })}>{["mineral", "sand", "clay", "ivory", "stone", "navy"].map((tone) => <option key={tone}>{tone}</option>)}</select></div>
@@ -307,7 +360,7 @@ function OrdersEditor({ orders, onStatus }: { orders: Order[]; onStatus: (id: st
       <div className="admin-row"><strong>{order.name}</strong><span className="admin-status">{labels[order.status] || order.status}</span></div>
       <p>{order.email} · {order.phone} · {order.city}</p>
       {order.note && <p>{order.note}</p>}
-      <ul>{order.lines.map((line) => <li key={line.id}>{line.quantity} × {line.title} — {line.unitPrice} MAD</li>)}</ul>
+      <ul>{order.lines.map((line) => <li key={line.id}>{line.quantity} × {line.title} — {line.unitPrice} USD</li>)}</ul>
       <div className="admin-actions">
         <button type="button" className="button-outline" onClick={() => onStatus(order.id, "contacted")}>Marquer contactée</button>
         <button type="button" className="button-outline" onClick={() => onStatus(order.id, "closed")}>Fermer</button>

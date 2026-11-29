@@ -40,6 +40,7 @@ export async function loadStore() {
       parentId: row.parent_id,
       slug: row.slug,
       name: text(row.name),
+      description: text(row.description),
       sortOrder: row.sort_order,
     })),
     products: products.rows.map((row) => ({
@@ -47,6 +48,7 @@ export async function loadStore() {
       slug: row.slug,
       categoryId: row.category_id,
       price: row.price,
+      compareAtPrice: row.compare_at_price ?? null,
       published: row.published,
       sortOrder: row.sort_order,
       tone: row.tone,

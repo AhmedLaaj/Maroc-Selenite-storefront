@@ -96,6 +96,7 @@ router.post("/categories", async (req, res) => {
     parentId: z.string().nullable().optional(),
     slug: z.string().trim().min(1),
     name: localized,
+    description: localized.optional(),
     sortOrder: z.number().int().default(0),
   }).safeParse(req.body);
   if (!parsed.success) {
@@ -104,8 +105,8 @@ router.post("/categories", async (req, res) => {
   }
   const id = randomUUID();
   await pool.query(
-    "INSERT INTO categories (id, parent_id, slug, name, sort_order) VALUES ($1,$2,$3,$4,$5)",
-    [id, parsed.data.parentId || null, parsed.data.slug, JSON.stringify(parsed.data.name), parsed.data.sortOrder],
+    "INSERT INTO categories (id, parent_id, slug, name, description, sort_order) VALUES ($1,$2,$3,$4,$5,$6)",
+    [id, parsed.data.parentId || null, parsed.data.slug, JSON.stringify(parsed.data.name), JSON.stringify(parsed.data.description || { fr: "", en: "", ar: "" }), parsed.data.sortOrder],
   );
   res.status(201).json({ id });
 });
@@ -115,6 +116,7 @@ router.put("/categories/:id", async (req, res) => {
     parentId: z.string().nullable().optional(),
     slug: z.string().trim().min(1),
     name: localized,
+    description: localized.optional(),
     sortOrder: z.number().int(),
   }).safeParse(req.body);
   if (!parsed.success) {
@@ -126,8 +128,8 @@ router.put("/categories/:id", async (req, res) => {
     return;
   }
   await pool.query(
-    "UPDATE categories SET parent_id = $1, slug = $2, name = $3, sort_order = $4 WHERE id = $5",
-    [parsed.data.parentId || null, parsed.data.slug, JSON.stringify(parsed.data.name), parsed.data.sortOrder, req.params.id],
+    "UPDATE categories SET parent_id = $1, slug = $2, name = $3, description = $4, sort_order = $5 WHERE id = $6",
+    [parsed.data.parentId || null, parsed.data.slug, JSON.stringify(parsed.data.name), JSON.stringify(parsed.data.description || { fr: "", en: "", ar: "" }), parsed.data.sortOrder, req.params.id],
   );
   res.json({ ok: true });
 });
@@ -143,6 +145,7 @@ const productBody = z.object({
   slug: z.string().trim().min(1),
   categoryId: z.string().nullable().optional(),
   price: z.number().int().nonnegative(),
+  compareAtPrice: z.number().int().nonnegative().nullable().optional(),
   published: z.boolean(),
   sortOrder: z.number().int().default(0),
   tone: z.string().default("mineral"),
@@ -160,9 +163,9 @@ router.post("/products", async (req, res) => {
   const id = randomUUID();
   const data = parsed.data;
   await pool.query(
-    `INSERT INTO products (id, slug, category_id, price, published, sort_order, tone, title, subtitle, description)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [id, data.slug, data.categoryId || null, data.price, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description)],
+    `INSERT INTO products (id, slug, category_id, price, compare_at_price, published, sort_order, tone, title, subtitle, description)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [id, data.slug, data.categoryId || null, data.price, data.compareAtPrice ?? null, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description)],
   );
   res.status(201).json({ id });
 });
@@ -175,8 +178,8 @@ router.put("/products/:id", async (req, res) => {
   }
   const data = parsed.data;
   await pool.query(
-    `UPDATE products SET slug=$1, category_id=$2, price=$3, published=$4, sort_order=$5, tone=$6, title=$7, subtitle=$8, description=$9 WHERE id=$10`,
-    [data.slug, data.categoryId || null, data.price, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description), req.params.id],
+    `UPDATE products SET slug=$1, category_id=$2, price=$3, compare_at_price=$4, published=$5, sort_order=$6, tone=$7, title=$8, subtitle=$9, description=$10 WHERE id=$11`,
+    [data.slug, data.categoryId || null, data.price, data.compareAtPrice ?? null, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description), req.params.id],
   );
   res.json({ ok: true });
 });
