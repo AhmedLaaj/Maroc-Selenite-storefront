@@ -274,12 +274,56 @@ function ProductsEditor({ store, id, open, onCreate, onUpdate, onDelete, onUploa
   onDeleteImage: (id: string) => void;
 }) {
   const product = store.products.find((item) => item.id === id);
-  if (!id) return <section>
-    <div className="eyebrow">CATALOGUE</div><h1>Produits</h1>
-    <button className="button-primary" onClick={() => open("new")}>Nouveau produit</button>
-    <div style={{ marginTop: 18 }}>{store.products.map((item) => <button key={item.id} className="admin-row" onClick={() => open(item.id)} style={{ width: "100%", background: "transparent", border: 0, color: "inherit", cursor: "pointer" }}><span>{item.title.fr}</span><span>{item.price} USD · {item.published ? "publié" : "masqué"}</span></button>)}</div>
-  </section>;
-  if (id !== "new" && !product) return <section><h1>Produit introuvable</h1></section>;
+  const [query, setQuery] = useState("");
+  const [categoryId, setCategoryId] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [query, categoryId, status]);
+  if (!id) {
+    const categoryOrder = new Map(store.categories.map((category) => [category.id, category.sortOrder]));
+    const categoryName = (category: string | null) => store.categories.find((item) => item.id === category)?.name.fr || "Sans catégorie";
+    const needle = query.trim().toLocaleLowerCase();
+    const filtered = store.products.filter((item) => {
+      const haystack = `${item.title.fr} ${item.title.en} ${item.slug}`.toLocaleLowerCase();
+      if (needle && !haystack.includes(needle)) return false;
+      if (categoryId !== "all" && item.categoryId !== categoryId) return false;
+      if (status === "published" && !item.published) return false;
+      if (status === "hidden" && item.published) return false;
+      return true;
+    }).sort((a, b) => {
+      const left = categoryOrder.get(a.categoryId || "") ?? 999;
+      const right = categoryOrder.get(b.categoryId || "") ?? 999;
+      if (left !== right) return left - right;
+      return a.sortOrder - b.sortOrder || a.title.fr.localeCompare(b.title.fr);
+    });
+    const pageSize = 24;
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(page, pages - 1);
+    const visible = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize);
+    return <section className="product-browser">
+      <div className="product-browser-head">
+        <div><div className="eyebrow">CATALOGUE</div><h1>Produits</h1><p>{filtered.length} sur {store.products.length}</p></div>
+        <button className="button-primary" onClick={() => open("new")}>Nouveau produit</button>
+      </div>
+      <div className="product-filters">
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Chercher un titre ou un slug" aria-label="Chercher un produit" />
+        <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} aria-label="Filtrer par catégorie"><option value="all">Toutes les catégories</option>{store.categories.map((category) => <option key={category.id} value={category.id}>{category.parentId ? "— " : ""}{category.name.fr}</option>)}</select>
+        <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filtrer par statut"><option value="all">Tous les statuts</option><option value="published">Publiés</option><option value="hidden">Masqués</option></select>
+      </div>
+      {!visible.length ? <p>Aucun produit ne correspond.</p> : <div className="product-list">{visible.map((item) => <button key={item.id} type="button" className="product-list-item" onClick={() => open(item.id)}>
+        <span className="product-list-photo">{item.images[0] ? <img src={item.images[0].published} alt="" /> : null}</span>
+        <span className="product-list-copy"><strong>{item.title.fr || item.slug}</strong><small>{categoryName(item.categoryId)} · {item.slug}</small></span>
+        <span className="product-list-price">{item.compareAtPrice != null && item.compareAtPrice > item.price ? <s>{item.compareAtPrice}</s> : null}{item.price} USD</span>
+        <span className={`admin-status${item.published ? " is-on" : ""}`}>{item.published ? "publié" : "masqué"}</span>
+      </button>)}</div>}
+      <div className="product-pager">
+        <button type="button" className="button-outline" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Précédent</button>
+        <span>{safePage + 1} / {pages}</span>
+        <button type="button" className="button-outline" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)}>Suivant</button>
+      </div>
+    </section>;
+  }
+  if (id !== "new" && !product) return <section><h1>Produit introuvable</h1><Link href="/admin/products">Retour aux produits</Link></section>;
   return <ProductForm product={product ?? null} categories={store.categories} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} onUpload={onUpload} onDeleteImage={onDeleteImage} />;
 }
 
@@ -295,6 +339,7 @@ function ProductForm({ product, categories, onCreate, onUpdate, onDelete, onUplo
   useEffect(() => { if (product) setValue((({ id: _id, images: _images, ...rest }) => rest)(product)); }, [product]);
   const save = (event: FormEvent) => { event.preventDefault(); if (product) onUpdate(product.id, value); else onCreate(value); };
   return <form onSubmit={save}>
+    <Link href="/admin/products" className="admin-back">Tous les produits</Link>
     <div className="eyebrow">PRODUIT</div><h1>{product ? product.title.fr : "Nouveau produit"}</h1>
     <TextFields label="Titre" value={value.title} onChange={(title) => setValue({ ...value, title })} />
     <TextFields label="Sous-titre" value={value.subtitle} onChange={(subtitle) => setValue({ ...value, subtitle })} />

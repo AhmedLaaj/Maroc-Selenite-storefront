@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link, Route, Switch, Router as WouterRouter, useLocation, useParams, useSearch } from 'wouter';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Menu, Minus, Plus, Search, ShoppingBag, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X } from 'lucide-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import AdminApp from '@/admin/AdminApp';
-import { aboutParagraphs, categoryDescriptions, defaultHeroHref, defaultHeroImage, defaultHeroTitle, faqItems, helperPages, privacySections, promises, qualityText, qualityTitle, shopAddress, shopEmails, shopMapEmbed, shopMapLink, shopPhone, socialLinks, termsSections, whatsappHref } from '@/site-content';
+import { aboutParagraphs, categoryDescriptions, defaultHeroHref, defaultHeroImage, defaultHeroTitle, faqItems, helperPages, privacySections, privacyTitle, promises, qualityText, qualityTitle, shopAddress, shopEmails, shopMapEmbed, shopMapLink, shopPhone, socialLinks, termsSections, termsTitle, whatsappHref } from '@/site-content';
 import '@/index.css';
 
 type Locale = 'fr' | 'en' | 'ar';
@@ -112,7 +112,7 @@ function Header() {
   const notice = ready && home?.announcement?.[locale] ? home.announcement[locale] : t('notice');
   const count = cart.reduce((n, item) => n + item.quantity, 0);
   const links = categories.length ? categories : [];
-  return <>
+  return <div className="site-head">
     {(!ready || previewNotice) && <div className="announcement" data-testid="text-demo-notice">{notice}</div>}
     <div className="topbar">
       <SocialIcons/>
@@ -146,7 +146,7 @@ function Header() {
         <Link href="/search" onClick={()=>setMenuOpen(false)}>{t('search')}</Link>
       </nav>}
     </header>
-  </>;
+  </div>;
 }
 
 function Footer() {
@@ -193,52 +193,155 @@ function productsIn(products: Product[], categories: ShopCategory[], slug: strin
   return category ? products.filter((product) => product.category === category.id) : [];
 }
 
-function Home() {
+function pieceLabel(count: number, locale: Locale) {
+  if (locale === 'ar') return `${count} ${count === 1 ? 'قطعة' : 'قطع'}`;
+  if (locale === 'fr') return `${count} ${count > 1 ? 'pièces' : 'pièce'}`;
+  return `${count} ${count === 1 ? 'product' : 'products'}`;
+}
+
+function useStep(length: number, autoMs = 0) {
+  const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState<'next' | 'previous'>('next');
+  useEffect(() => { setIndex(0); }, [length]);
+  useEffect(() => {
+    if (!autoMs || length < 2) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => {
+      setDirection('next');
+      setIndex((current) => (current + 1) % length);
+    }, autoMs);
+    return () => window.clearInterval(timer);
+  }, [autoMs, length]);
+  const step = (delta: number) => {
+    setDirection(delta < 0 ? 'previous' : 'next');
+    setIndex((current) => (current + delta + length) % length);
+  };
+  return { index, step, direction };
+}
+
+function ArrowButton({ direction, label, onClick }: { direction: 'previous' | 'next'; label: string; onClick: () => void }) {
+  return <button type="button" className={`slider-arrow slider-arrow-${direction}`} aria-label={label} onClick={onClick}>{direction === 'previous' ? <ChevronLeft size={18}/> : <ChevronRight size={18}/>}</button>;
+}
+
+function HeroSlider({ categories, products, image }: { categories: ShopCategory[]; products: Product[]; image: string }) {
   const { locale } = useStore();
-  const { products, categories, home } = useCatalog();
-  const page = liveHome(home);
-  const collectionsLabel = locale === 'fr' ? 'Nos collections' : locale === 'ar' ? 'مجموعاتنا' : 'Our Collections';
-  const newestFallback = [...productsIn(products, categories, 'book-ends'), ...productsIn(products, categories, 'bowls-and-trays')].slice(0, 4);
-  const popularFallback = productsIn(products, categories, 'candle-holders').slice(0, 4);
-  const newest = pickedProducts(page.newCollectionIds, products, newestFallback);
-  const popular = pickedProducts(page.popularIds, products, popularFallback);
-  return <main>
-    <section className="hero-banner">
-      <img src={page.heroImage} alt=""/>
-      <div className="hero-banner-copy">
-        <h1>{page.heroTitle[locale] || page.heroTitle.en}</h1>
-        <Link href={page.heroHref} className="button-light" data-testid="link-explore">{collectionsLabel}</Link>
-      </div>
-    </section>
-    <section className="promise-row">
-      {page.promises.map((item, index) => <article key={index}><span>0{index + 1}.</span><div><h2>{item.title[locale] || item.title.en}</h2><p>{item.text[locale] || item.text.en}</p></div></article>)}
-    </section>
-    <section className="category-row">
-      {categories.map((category) => {
+  const { index, step, direction } = useStep(categories.length, 4000);
+  if (!categories.length) return null;
+  const category = categories[index];
+  const count = products.filter((product) => product.category === category.id).length;
+  const photo = products.find((product) => product.category === category.id && product.image)?.image || image;
+  const previous = locale === 'fr' ? 'Catégorie précédente' : locale === 'ar' ? 'الفئة السابقة' : 'Previous category';
+  const next = locale === 'fr' ? 'Catégorie suivante' : locale === 'ar' ? 'الفئة التالية' : 'Next category';
+  const view = locale === 'fr' ? 'Voir la catégorie' : locale === 'ar' ? 'عرض الفئة' : 'View the category';
+  return <section className="hero-slider" aria-roledescription="carousel" data-testid="hero-slider">
+    <img key={category.id} className={`slide-${direction}`} src={photo} alt=""/>
+    <div key={`${category.id}-copy`} className={`hero-slider-copy slide-${direction}`}>
+      <p className="hero-slider-index">{String(index + 1).padStart(2, '0')} / {String(categories.length).padStart(2, '0')}</p>
+      <h1>{category.name[locale]}</h1>
+      <p className="hero-slider-count">{pieceLabel(count, locale)}</p>
+      <Link href={`/collections/${category.slug}`} className="button-light" data-testid="link-explore">{view}</Link>
+    </div>
+    <ArrowButton direction="previous" label={previous} onClick={() => step(-1)}/>
+    <ArrowButton direction="next" label={next} onClick={() => step(1)}/>
+  </section>;
+}
+
+function CategoryWindow({ categories, products }: { categories: ShopCategory[]; products: Product[] }) {
+  const { locale } = useStore();
+  const pageCount = Math.max(1, Math.ceil(categories.length / 4));
+  const { index, step, direction } = useStep(pageCount);
+  const visible = categories.slice(index * 4, index * 4 + 4);
+  const previous = locale === 'fr' ? 'Catégories précédentes' : locale === 'ar' ? 'الفئات السابقة' : 'Previous categories';
+  const next = locale === 'fr' ? 'Catégories suivantes' : locale === 'ar' ? 'الفئات التالية' : 'Next categories';
+  return <section className="category-window">
+    <ArrowButton direction="previous" label={previous} onClick={() => step(-1)}/>
+    <div className="slide-stage">
+    <div key={index} className={`category-row category-row-home slide-${direction}`}>
+      {visible.map((category) => {
         const count = products.filter((product) => product.category === category.id).length;
         const image = products.find((product) => product.category === category.id && product.image)?.image;
         return <Link key={category.id} href={`/collections/${category.slug}`} className="category-card">
           <span className="category-card-image">{image && <img src={image} alt=""/>}</span>
           <strong>{category.name[locale]}</strong>
-          <small>{count} {locale === 'ar' ? 'قطعة' : locale === 'fr' ? (count > 1 ? 'pièces' : 'pièce') : (count === 1 ? 'product' : 'products')}</small>
+          <small>{pieceLabel(count, locale)}</small>
         </Link>;
       })}
+    </div>
+    </div>
+    <ArrowButton direction="next" label={next} onClick={() => step(1)}/>
+  </section>;
+}
+
+function railProducts(ids: string[], products: Product[], pool: Product[]) {
+  const picked = ids.map((id) => products.find((product) => product.id === id)).filter((product): product is Product => !!product);
+  const extra = pool.filter((product) => !picked.some((item) => item.id === product.id));
+  const list = [...picked, ...extra];
+  return (list.length ? list : pool).slice(0, 12);
+}
+
+function ProductRail({ title, items }: { title: string; items: Product[] }) {
+  const { locale, add } = useStore();
+  const { index, step, direction } = useStep(items.length);
+  const visible = items.length ? Array.from({ length: Math.min(4, items.length) }, (_, offset) => items[(index + offset) % items.length]) : [];
+  const previous = locale === 'fr' ? 'Pièces précédentes' : locale === 'ar' ? 'القطع السابقة' : 'Previous pieces';
+  const next = locale === 'fr' ? 'Pièces suivantes' : locale === 'ar' ? 'القطع التالية' : 'Next pieces';
+  const addLabel = locale === 'fr' ? 'Ajouter au panier' : locale === 'ar' ? 'أضف إلى الحقيبة' : 'Add to bag';
+  if (!items.length) return null;
+  return <section className="page-wrap section home-rail">
+    <div className="section-heading home-rail-heading">
+      <h2>{title}</h2>
+      <div className="home-rail-arrows">
+        <ArrowButton direction="previous" label={previous} onClick={() => step(-1)}/>
+        <ArrowButton direction="next" label={next} onClick={() => step(1)}/>
+      </div>
+    </div>
+    <div className="slide-stage">
+    <div key={index} className={`home-rail-grid slide-${direction}`}>
+      {visible.map((product) => <article className="rail-card" key={`${title}-${product.id}`}>
+        <Link href={`/products/${product.slug}`} className="product-card">
+          <div className={`product-image tone-${product.tone}`}>{product.image && <img src={product.image} alt={copyProduct(product, locale)} loading="lazy"/>}</div>
+          <div className="product-meta"><div><h3>{copyProduct(product, locale)}</h3></div><PriceTag product={product} locale={locale}/></div>
+        </Link>
+        <button type="button" className="button-primary rail-add" onClick={() => add(product.id)}>{addLabel}</button>
+      </article>)}
+    </div>
+    </div>
+  </section>;
+}
+
+function Home() {
+  const { locale } = useStore();
+  const { products, categories, home } = useCatalog();
+  const page = liveHome(home);
+  const collectionsLabel = locale === 'fr' ? 'Nos collections' : locale === 'ar' ? 'مجموعاتنا' : 'Our Collections';
+  const roots = categories.filter((item) => !item.parentId);
+  const newest = railProducts(page.newCollectionIds, products, [...productsIn(products, categories, 'book-ends'), ...productsIn(products, categories, 'bowls-and-trays')]);
+  const popular = railProducts(page.popularIds, products, productsIn(products, categories, 'candle-holders'));
+  return <main>
+    {roots.length ? <HeroSlider categories={roots} products={products} image={page.heroImage}/> : <section className="hero-banner"><img src={page.heroImage} alt=""/><div className="hero-banner-copy"><h1>{page.heroTitle[locale] || page.heroTitle.en}</h1></div></section>}
+    <section className="promise-row">
+      {page.promises.map((item, index) => <article key={index}><span>0{index + 1}.</span><div><h2>{item.title[locale] || item.title.en}</h2><p>{item.text[locale] || item.text.en}</p></div></article>)}
     </section>
-    <section className="about-band">
-      <div>
+    {!!roots.length && <CategoryWindow categories={roots} products={products}/>}
+    <section className="about-story">
+      <div className="about-story-visual">
+        <img src="/selenite-bowl.png" alt=""/>
+        <p><span>2020</span><small>{locale === 'ar' ? 'المغرب' : 'Morocco'}</small></p>
+      </div>
+      <div className="about-story-copy">
+        <p className="eyebrow">MAROC SELENITE</p>
         <h2>{locale === 'fr' ? 'À propos de Maroc Selenite' : locale === 'ar' ? 'عن ماروك سيلينيت' : 'About Maroc Selenite'}</h2>
-        {page.about.map((paragraph, index) => <p key={index}>{paragraph[locale] || paragraph.en}</p>)}
+        {page.about[0] && <p className="about-story-lead">{page.about[0][locale] || page.about[0].en}</p>}
+        <div className="about-story-points">
+          {page.about.slice(1).map((paragraph, index) => <p key={index}><span>0{index + 2}</span>{paragraph[locale] || paragraph.en}</p>)}
+        </div>
         <div className="about-actions">
           <Link href="/collections/candle-holders" className="button-primary">{collectionsLabel}</Link>
           <Link href="/contact" className="button-outline">{locale === 'fr' ? 'Contact' : locale === 'ar' ? 'اتصل بنا' : 'Contact Us'}</Link>
         </div>
       </div>
-      <img src="/selenite-bowl.png" alt=""/>
     </section>
-    {!!newest.length && <section className="page-wrap section">
-      <div className="section-heading"><h2>{locale === 'fr' ? 'Notre nouvelle collection' : locale === 'ar' ? 'مجموعتنا الجديدة' : 'Our New Collection'}</h2></div>
-      <ProductGrid items={newest}/>
-    </section>}
+    <ProductRail title={locale === 'fr' ? 'Notre nouvelle collection' : locale === 'ar' ? 'مجموعتنا الجديدة' : 'Our New Collection'} items={newest}/>
     <section className="quality-band">
       <img src="/atelier-hero.png" alt=""/>
       <div>
@@ -250,10 +353,7 @@ function Home() {
         </div>
       </div>
     </section>
-    {!!popular.length && <section className="page-wrap section">
-      <div className="section-heading"><h2>{locale === 'fr' ? 'Pièces appréciées' : locale === 'ar' ? 'قطع رائجة' : 'Popular Products'}</h2></div>
-      <ProductGrid items={popular}/>
-    </section>}
+    <ProductRail title={locale === 'fr' ? 'Pièces appréciées' : locale === 'ar' ? 'قطع رائجة' : 'Popular Products'} items={popular}/>
   </main>;
 }
 
@@ -355,8 +455,9 @@ function AboutPage() {
   </main>;
 }
 
-function LegalPage({ title, sections }: { title: string; sections: readonly (readonly [string, string])[] }) {
-  return <main className="content-page legal-page"><h1>{title}</h1>{sections.map(([heading, body]) => <section key={heading}><h2>{heading}</h2><p>{body}</p></section>)}</main>;
+function LegalPage({ title, sections }: { title: Record<Locale, string>; sections: { heading: Record<Locale, string>; body: Record<Locale, string> }[] }) {
+  const { locale } = useStore();
+  return <main className="content-page legal-page"><h1>{title[locale]}</h1>{sections.map((section) => <section key={section.heading.en}><h2>{section.heading[locale]}</h2><p>{section.body[locale]}</p></section>)}</main>;
 }
 
 function HelperPage({ page }: { page: keyof typeof helperPages }) {
@@ -461,8 +562,8 @@ function AppShell() {
     <Route path="/cookies">{() => <HelperPage page="cookies"/>}</Route>
     <Route path="/customer-service">{() => <HelperPage page="service"/>}</Route>
     <Route path="/shipping-returns">{() => <HelperPage page="delivery"/>}</Route>
-    <Route path="/privacy">{() => <LegalPage title="Privacy Policy of Maroc Selenite" sections={privacySections}/>}</Route>
-    <Route path="/terms">{() => <LegalPage title="Terms & Conditions of Maroc Selenite" sections={termsSections}/>}</Route>
+    <Route path="/privacy">{() => <LegalPage title={privacyTitle} sections={privacySections}/>}</Route>
+    <Route path="/terms">{() => <LegalPage title={termsTitle} sections={termsSections}/>}</Route>
     <Route component={Missing}/>
   </Switch></RoutedErrorBoundary><Footer/></div>;
 }
