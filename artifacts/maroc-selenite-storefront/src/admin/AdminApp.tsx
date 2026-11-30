@@ -63,11 +63,20 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+const languageFields = [
+  ["fr", "Français"],
+  ["en", "English"],
+  ["ar", "العربية"],
+] as const;
+
 function TextFields({ label, value, onChange }: { label: string; value: Localized; onChange: (value: Localized) => void }) {
   return <div className="form-field">
     <label>{label}</label>
     <div className="lang-grid">
-      {(["fr", "en", "ar"] as const).map((locale) => <textarea key={locale} aria-label={`${label} ${locale}`} value={value[locale]} onChange={(event) => onChange({ ...value, [locale]: event.target.value })} />)}
+      {languageFields.map(([locale, name]) => <label key={locale} className="lang-field">
+        <span>{name}</span>
+        <textarea dir={locale === "ar" ? "rtl" : "ltr"} aria-label={`${label} ${name}`} value={value[locale]} onChange={(event) => onChange({ ...value, [locale]: event.target.value })} />
+      </label>)}
     </div>
   </div>;
 }
@@ -181,27 +190,42 @@ function asLive(stored: HomeContent | null): LiveHome {
   };
 }
 
-function ProductPicks({ label, ids, products, onChange }: { label: string; ids: string[]; products: Product[]; onChange: (ids: string[]) => void }) {
+function ProductPicks({ label, ids, products, categories, onChange }: { label: string; ids: string[]; products: Product[]; categories: Category[]; onChange: (ids: string[]) => void }) {
+  const [query, setQuery] = useState("");
+  const [categoryId, setCategoryId] = useState("all");
   const published = products.filter((product) => product.published);
-  const toggle = (id: string) => {
-    if (ids.includes(id)) onChange(ids.filter((item) => item !== id));
-    else if (ids.length < 4) onChange([...ids, id]);
-  };
-  return <div className="form-field">
+  const chosen = ids.map((id) => published.find((product) => product.id === id)).filter((product): product is Product => !!product);
+  const needle = query.trim().toLocaleLowerCase();
+  const matches = published.filter((product) => {
+    if (ids.includes(product.id)) return false;
+    if (categoryId !== "all" && product.categoryId !== categoryId) return false;
+    return !needle || `${product.title.fr} ${product.slug}`.toLocaleLowerCase().includes(needle);
+  }).slice(0, 12);
+  const categoryName = (id: string | null) => categories.find((category) => category.id === id)?.name.fr || "Sans catégorie";
+  return <div className="home-picks">
     <label>{label}</label>
-    {published.map((product) => {
-      const selected = ids.includes(product.id);
-      return <label key={product.id} className="admin-row">
-        <span>{product.title.fr} · {product.price} USD{selected ? ` · ${ids.indexOf(product.id) + 1}` : ""}</span>
-        <input type="checkbox" checked={selected} disabled={!selected && ids.length >= 4} onChange={() => toggle(product.id)} />
-      </label>;
-    })}
+    <p className="home-hint">{chosen.length} / 4. Sans choix, la page d’accueil complète la rangée automatiquement.</p>
+    <div className="pick-chosen">
+      {chosen.map((product, index) => <button type="button" key={product.id} onClick={() => onChange(ids.filter((id) => id !== product.id))}>
+        <span>0{index + 1}</span><strong>{product.title.fr}</strong><small>{product.price} USD · Retirer</small>
+      </button>)}
+    </div>
+    <div className="product-filters">
+      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Chercher une pièce" aria-label={`Chercher pour ${label}`} />
+      <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} aria-label="Catégorie des pièces"><option value="all">Toutes les catégories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name.fr}</option>)}</select>
+    </div>
+    {!matches.length ? <p>Aucune pièce à ajouter.</p> : <div className="product-list">{matches.map((product) => <button type="button" key={product.id} className="product-list-item" disabled={ids.length >= 4} onClick={() => onChange([...ids, product.id])}>
+      <span className="product-list-photo">{product.images[0] ? <img src={product.images[0].published} alt="" /> : null}</span>
+      <span className="product-list-copy"><strong>{product.title.fr}</strong><small>{categoryName(product.categoryId)} · {product.slug}</small></span>
+      <span className="product-list-price">{product.price} USD</span>
+    </button>)}</div>}
   </div>;
 }
 
 function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: LiveHome, previewNotice: boolean) => void; onUpload: (file: File) => Promise<{ url: string }> }) {
   const [previewNotice, setPreviewNotice] = useState(store.settings.previewNotice);
   const [home, setHome] = useState<LiveHome>(() => asLive(store.home));
+  const [panel, setPanel] = useState<null | "notice" | "hero" | "promises" | "about" | "new" | "popular">(null);
   useEffect(() => { setHome(asLive(store.home)); setPreviewNotice(store.settings.previewNotice); }, [store.home, store.settings.previewNotice]);
   const uploadInto = async (file: File | undefined) => {
     if (!file) return;
@@ -212,22 +236,55 @@ function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: 
     ...current,
     promises: current.promises.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item),
   }));
-  return <form onSubmit={(event) => { event.preventDefault(); onSave(home, previewNotice); }}>
+  const save = (event: FormEvent) => { event.preventDefault(); onSave(home, previewNotice); };
+  if (!panel) return <section className="home-studio">
     <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Accueil</h1>
-    <label className="admin-row"><span>Afficher l’annonce d’aperçu</span><input type="checkbox" checked={previewNotice} onChange={(event) => setPreviewNotice(event.target.checked)} data-testid="input-preview-notice" /></label>
-    <TextFields label="Annonce" value={home.announcement} onChange={(announcement) => setHome({ ...home, announcement })} />
-    <TextFields label="Titre du hero" value={home.heroTitle} onChange={(heroTitle) => setHome({ ...home, heroTitle })} />
-    <div className="form-field"><label htmlFor="hero-link">Lien du bouton</label><select id="hero-link" value={home.heroHref} onChange={(event) => setHome({ ...home, heroHref: event.target.value })}>{store.categories.map((category) => <option key={category.id} value={`/collections/${category.slug}`}>{category.name.fr}</option>)}</select></div>
-    <div className="form-field"><label>Image du hero</label>{home.heroImage && <img src={home.heroImage} alt="" style={{ width: 160, height: 100, objectFit: "cover" }} />}<input type="file" accept="image/*" onChange={(event) => uploadInto(event.target.files?.[0])} /></div>
-    {home.promises.map((item, index) => <div className="admin-card" key={index}>
-      <h2>Promesse {index + 1}</h2>
-      <TextFields label="Titre" value={item.title} onChange={(title) => setPromise(index, { title })} />
-      <TextFields label="Texte" value={item.text} onChange={(text) => setPromise(index, { text })} />
-    </div>)}
-    {home.about.map((paragraph, index) => <TextFields key={index} label={`À propos ${index + 1}`} value={paragraph} onChange={(next) => setHome({ ...home, about: home.about.map((item, itemIndex) => itemIndex === index ? next : item) })} />)}
-    <ProductPicks label="Nouvelle collection (4 maximum)" ids={home.newCollectionIds} products={store.products} onChange={(newCollectionIds) => setHome({ ...home, newCollectionIds })} />
-    <ProductPicks label="Pièces appréciées (4 maximum)" ids={home.popularIds} products={store.products} onChange={(popularIds) => setHome({ ...home, popularIds })} />
-    <button className="button-primary" data-testid="button-save-home">Enregistrer l’accueil</button>
+    <p className="home-hint">Choisissez une partie de la page. Chaque carte ouvre uniquement ce qu’il faut modifier.</p>
+    <div className="home-studio-grid">
+      <button type="button" className="home-studio-card" onClick={() => setPanel("notice")}><span>01</span><strong>Annonce</strong><p>{previewNotice ? "Visible" : "Masquée"} · {home.announcement.fr}</p></button>
+      <button type="button" className="home-studio-card" onClick={() => setPanel("hero")}><span>02</span><strong>Image du hero</strong><p>{home.heroImage ? "Une image de fond est en place." : "Aucune image."}</p></button>
+      <button type="button" className="home-studio-card" onClick={() => setPanel("promises")}><span>03</span><strong>Promesses</strong><p>{home.promises.map((item) => item.title.fr).join(" · ")}</p></button>
+      <button type="button" className="home-studio-card" onClick={() => setPanel("about")}><span>04</span><strong>À propos</strong><p>{home.about[0]?.fr || "Texte à rédiger."}</p></button>
+      <button type="button" className="home-studio-card" onClick={() => setPanel("new")}><span>05</span><strong>Nouvelle collection</strong><p>{home.newCollectionIds.length ? `${home.newCollectionIds.length} pièce${home.newCollectionIds.length > 1 ? "s" : ""} choisie${home.newCollectionIds.length > 1 ? "s" : ""}` : "Sélection automatique"}</p></button>
+      <button type="button" className="home-studio-card" onClick={() => setPanel("popular")}><span>06</span><strong>Pièces appréciées</strong><p>{home.popularIds.length ? `${home.popularIds.length} pièce${home.popularIds.length > 1 ? "s" : ""} choisie${home.popularIds.length > 1 ? "s" : ""}` : "Sélection automatique"}</p></button>
+    </div>
+  </section>;
+  return <form onSubmit={save}>
+    <button type="button" className="button-outline admin-back-button" onClick={() => setPanel(null)}>Retour à l’accueil</button>
+    {panel === "notice" && <>
+      <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Annonce</h1>
+      <label className="admin-row"><span>Afficher l’annonce d’aperçu</span><input type="checkbox" checked={previewNotice} onChange={(event) => setPreviewNotice(event.target.checked)} data-testid="input-preview-notice" /></label>
+      <TextFields label="Annonce" value={home.announcement} onChange={(announcement) => setHome({ ...home, announcement })} />
+    </>}
+    {panel === "hero" && <>
+      <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Image du hero</h1>
+      <p className="home-hint">Le diaporama affiche les catégories. Cette image sert de fond lorsqu’une catégorie n’a pas encore de photo.</p>
+      {home.heroImage && <img className="home-hero-preview" src={home.heroImage} alt="" />}
+      <div className="form-field"><label>Image</label><input type="file" accept="image/*" onChange={(event) => uploadInto(event.target.files?.[0])} /></div>
+      <TextFields label="Titre de repli" value={home.heroTitle} onChange={(heroTitle) => setHome({ ...home, heroTitle })} />
+      <div className="form-field"><label htmlFor="hero-link">Lien du bouton</label><select id="hero-link" value={home.heroHref} onChange={(event) => setHome({ ...home, heroHref: event.target.value })}>{store.categories.map((category) => <option key={category.id} value={`/collections/${category.slug}`}>{category.name.fr}</option>)}</select></div>
+    </>}
+    {panel === "promises" && <>
+      <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Promesses</h1>
+      {home.promises.map((item, index) => <div className="admin-card" key={index}>
+        <h2>0{index + 1}</h2>
+        <TextFields label="Titre" value={item.title} onChange={(title) => setPromise(index, { title })} />
+        <TextFields label="Texte" value={item.text} onChange={(text) => setPromise(index, { text })} />
+      </div>)}
+    </>}
+    {panel === "about" && <>
+      <div className="eyebrow">PAGE D’ACCUEIL</div><h1>À propos</h1>
+      {home.about.map((paragraph, index) => <TextFields key={index} label={`Paragraphe ${index + 1}`} value={paragraph} onChange={(next) => setHome({ ...home, about: home.about.map((item, itemIndex) => itemIndex === index ? next : item) })} />)}
+    </>}
+    {panel === "new" && <>
+      <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Nouvelle collection</h1>
+      <ProductPicks label="Pièces mises en avant" ids={home.newCollectionIds} products={store.products} categories={store.categories} onChange={(newCollectionIds) => setHome((current) => ({ ...current, newCollectionIds }))} />
+    </>}
+    {panel === "popular" && <>
+      <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Pièces appréciées</h1>
+      <ProductPicks label="Pièces mises en avant" ids={home.popularIds} products={store.products} categories={store.categories} onChange={(popularIds) => setHome((current) => ({ ...current, popularIds }))} />
+    </>}
+    <div className="admin-actions"><button type="button" className="button-outline" onClick={() => setPanel(null)}>Retour à l’accueil</button><button className="button-primary" data-testid="button-save-home">Enregistrer</button></div>
   </form>;
 }
 
@@ -237,18 +294,19 @@ function CategoriesEditor({ store, onCreate, onUpdate, onDelete }: { store: Stor
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<Omit<Category, "id">>({ parentId: null, slug: "", name: emptyText(), description: emptyText(), sortOrder: store.categories.length + 1 });
   const category = store.categories.find((item) => item.id === selected);
-  const back = <button type="button" className="admin-back" onClick={() => { setSelected(null); setCreating(false); }}>Toutes les catégories</button>;
+  const leave = () => { setSelected(null); setCreating(false); };
+  const back = <button type="button" className="button-outline admin-back-button" onClick={leave}>Retour aux catégories</button>;
   if (creating) return <section>
     {back}
     <form className="admin-card" onSubmit={(event) => { event.preventDefault(); onCreate(draft); setDraft({ parentId: null, slug: "", name: emptyText(), description: emptyText(), sortOrder: store.categories.length + 1 }); setCreating(false); }}>
       <div className="eyebrow">CATALOGUE</div><h1>Nouvelle catégorie</h1>
       <CategoryFields value={draft} categories={store.categories} selfId="" onChange={setDraft} />
-      <button className="button-primary">Ajouter</button>
+      <div className="admin-actions"><button type="button" className="button-outline" onClick={leave}>Retour aux catégories</button><button className="button-primary">Ajouter</button></div>
     </form>
   </section>;
   if (category) return <section>
     {back}
-    <CategoryForm category={category} categories={store.categories} onUpdate={onUpdate} onDelete={(id) => { onDelete(id); setSelected(null); }} />
+    <CategoryForm category={category} categories={store.categories} onUpdate={onUpdate} onBack={leave} onDelete={(id) => { onDelete(id); setSelected(null); }} />
   </section>;
   const needle = query.trim().toLocaleLowerCase();
   const visible = [...store.categories].sort((a, b) => a.sortOrder - b.sortOrder).filter((item) => {
@@ -280,13 +338,13 @@ function CategoriesEditor({ store, onCreate, onUpdate, onDelete }: { store: Stor
   </section>;
 }
 
-function CategoryForm({ category, categories, onUpdate, onDelete }: { category: Category; categories: Category[]; onUpdate: (id: string, body: Omit<Category, "id">) => void; onDelete: (id: string) => void }) {
+function CategoryForm({ category, categories, onUpdate, onBack, onDelete }: { category: Category; categories: Category[]; onUpdate: (id: string, body: Omit<Category, "id">) => void; onBack: () => void; onDelete: (id: string) => void }) {
   const [value, setValue] = useState<Omit<Category, "id">>(category);
   useEffect(() => setValue(category), [category]);
   return <form className="admin-card" onSubmit={(event) => { event.preventDefault(); onUpdate(category.id, value); }}>
     <div className="eyebrow">CATALOGUE</div><h1>{category.name.fr}</h1>
     <CategoryFields value={value} categories={categories} selfId={category.id} onChange={setValue} />
-    <div className="admin-actions"><button className="button-primary">Enregistrer</button><button type="button" className="button-outline" onClick={() => onDelete(category.id)}>Supprimer</button></div>
+    <div className="admin-actions"><button type="button" className="button-outline" onClick={onBack}>Retour aux catégories</button><button className="button-primary">Enregistrer</button><button type="button" className="button-outline" onClick={() => onDelete(category.id)}>Supprimer</button></div>
   </form>;
 }
 
@@ -360,7 +418,7 @@ function ProductsEditor({ store, id, open, onCreate, onUpdate, onDelete, onUploa
       </div>
     </section>;
   }
-  if (id !== "new" && !product) return <section><h1>Produit introuvable</h1><Link href="/admin/products">Retour aux produits</Link></section>;
+  if (id !== "new" && !product) return <section><h1>Produit introuvable</h1><Link href="/admin/products" className="button-outline admin-back-button">Retour aux produits</Link></section>;
   return <ProductForm product={product ?? null} categories={store.categories} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} onUpload={onUpload} onDeleteImage={onDeleteImage} />;
 }
 
@@ -376,7 +434,7 @@ function ProductForm({ product, categories, onCreate, onUpdate, onDelete, onUplo
   useEffect(() => { if (product) setValue((({ id: _id, images: _images, ...rest }) => rest)(product)); }, [product]);
   const save = (event: FormEvent) => { event.preventDefault(); if (product) onUpdate(product.id, value); else onCreate(value); };
   return <form onSubmit={save}>
-    <Link href="/admin/products" className="admin-back">Tous les produits</Link>
+    <Link href="/admin/products" className="button-outline admin-back-button">Retour aux produits</Link>
     <div className="eyebrow">PRODUIT</div><h1>{product ? product.title.fr : "Nouveau produit"}</h1>
     <TextFields label="Titre" value={value.title} onChange={(title) => setValue({ ...value, title })} />
     <TextFields label="Sous-titre" value={value.subtitle} onChange={(subtitle) => setValue({ ...value, subtitle })} />
@@ -391,7 +449,7 @@ function ProductForm({ product, categories, onCreate, onUpdate, onDelete, onUplo
       <label className="admin-row"><span>Publié</span><input type="checkbox" checked={value.published} onChange={(event) => setValue({ ...value, published: event.target.checked })} /></label>
     </div>
     {product && <div className="admin-photos">{product.images.map((image) => <figure key={image.id}><img src={image.published} alt="" /><button type="button" onClick={() => onDeleteImage(image.id)}>Retirer</button></figure>)}<label className="button-outline">Ajouter une photo<input type="file" accept="image/*" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) onUpload(product.id, file); }} /></label></div>}
-    <div className="admin-actions"><button className="button-primary" data-testid="button-save-product">Enregistrer</button>{product && <button type="button" className="button-outline" onClick={() => onDelete(product.id)}>Supprimer</button>}</div>
+    <div className="admin-actions"><Link href="/admin/products" className="button-outline">Retour aux produits</Link><button className="button-primary" data-testid="button-save-product">Enregistrer</button>{product && <button type="button" className="button-outline" onClick={() => onDelete(product.id)}>Supprimer</button>}</div>
   </form>;
 }
 
