@@ -232,15 +232,51 @@ function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: 
 }
 
 function CategoriesEditor({ store, onCreate, onUpdate, onDelete }: { store: Store; onCreate: (body: Omit<Category, "id">) => void; onUpdate: (id: string, body: Omit<Category, "id">) => void; onDelete: (id: string) => void }) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<Omit<Category, "id">>({ parentId: null, slug: "", name: emptyText(), description: emptyText(), sortOrder: store.categories.length + 1 });
-  return <section>
-    <div className="eyebrow">CATALOGUE</div><h1>Catégories</h1>
-    {store.categories.map((category) => <CategoryForm key={category.id} category={category} categories={store.categories} onUpdate={onUpdate} onDelete={onDelete} />)}
-    <form className="admin-card" onSubmit={(event) => { event.preventDefault(); onCreate(draft); setDraft({ parentId: null, slug: "", name: emptyText(), description: emptyText(), sortOrder: store.categories.length + 1 }); }}>
-      <h2>Nouvelle catégorie</h2>
+  const category = store.categories.find((item) => item.id === selected);
+  const back = <button type="button" className="admin-back" onClick={() => { setSelected(null); setCreating(false); }}>Toutes les catégories</button>;
+  if (creating) return <section>
+    {back}
+    <form className="admin-card" onSubmit={(event) => { event.preventDefault(); onCreate(draft); setDraft({ parentId: null, slug: "", name: emptyText(), description: emptyText(), sortOrder: store.categories.length + 1 }); setCreating(false); }}>
+      <div className="eyebrow">CATALOGUE</div><h1>Nouvelle catégorie</h1>
       <CategoryFields value={draft} categories={store.categories} selfId="" onChange={setDraft} />
       <button className="button-primary">Ajouter</button>
     </form>
+  </section>;
+  if (category) return <section>
+    {back}
+    <CategoryForm category={category} categories={store.categories} onUpdate={onUpdate} onDelete={(id) => { onDelete(id); setSelected(null); }} />
+  </section>;
+  const needle = query.trim().toLocaleLowerCase();
+  const visible = [...store.categories].sort((a, b) => a.sortOrder - b.sortOrder).filter((item) => {
+    const haystack = `${item.name.fr} ${item.name.en} ${item.name.ar} ${item.slug}`.toLocaleLowerCase();
+    return !needle || haystack.includes(needle);
+  });
+  return <section className="category-browser">
+    <div className="product-browser-head">
+      <div><div className="eyebrow">CATALOGUE</div><h1>Catégories</h1><p>{visible.length} sur {store.categories.length}</p></div>
+      <button className="button-primary" onClick={() => setCreating(true)}>Nouvelle catégorie</button>
+    </div>
+    <div className="product-filters category-filters">
+      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Chercher une catégorie" aria-label="Chercher une catégorie" />
+    </div>
+    {!visible.length ? <p>Aucune catégorie ne correspond.</p> : <div className="admin-category-grid">{visible.map((item) => {
+      const count = store.products.filter((product) => product.categoryId === item.id).length;
+      const cover = store.products.find((product) => product.categoryId === item.id && product.images[0])?.images[0]?.published;
+      const parent = store.categories.find((parentCategory) => parentCategory.id === item.parentId)?.name.fr;
+      return <button key={item.id} type="button" className="admin-category-card" onClick={() => setSelected(item.id)}>
+        <span className="admin-category-photo">{cover ? <img src={cover} alt="" /> : null}</span>
+        <span className="admin-category-body">
+          <span>{String(item.sortOrder).padStart(2, "0")}</span>
+          <strong>{item.name.fr}</strong>
+          <small>{item.name.en}{parent ? ` · ${parent}` : ""}</small>
+          <em>{count} {count > 1 ? "produits" : "produit"}</em>
+        </span>
+      </button>;
+    })}</div>}
   </section>;
 }
 
@@ -248,6 +284,7 @@ function CategoryForm({ category, categories, onUpdate, onDelete }: { category: 
   const [value, setValue] = useState<Omit<Category, "id">>(category);
   useEffect(() => setValue(category), [category]);
   return <form className="admin-card" onSubmit={(event) => { event.preventDefault(); onUpdate(category.id, value); }}>
+    <div className="eyebrow">CATALOGUE</div><h1>{category.name.fr}</h1>
     <CategoryFields value={value} categories={categories} selfId={category.id} onChange={setValue} />
     <div className="admin-actions"><button className="button-primary">Enregistrer</button><button type="button" className="button-outline" onClick={() => onDelete(category.id)}>Supprimer</button></div>
   </form>;

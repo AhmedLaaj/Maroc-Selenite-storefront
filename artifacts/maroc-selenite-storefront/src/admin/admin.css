@@ -56,6 +56,17 @@
 .admin-status.is-on { color: #315744; }
 .product-pager { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 16px; }
 .product-pager button:disabled { opacity: .4; cursor: not-allowed; }
+button.admin-back { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+.category-filters { grid-template-columns: minmax(0, 1fr); }
+.admin-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.admin-category-card { display: grid; grid-template-rows: 150px auto; border: 1px solid var(--line); background: #fff; color: inherit; text-align: start; text-transform: none; letter-spacing: 0; cursor: pointer; padding: 0; overflow: hidden; font: inherit; }
+.admin-category-card:hover { border-color: #F08A38; }
+.admin-category-photo { background: #111; display: block; }
+.admin-category-photo img { width: 100%; height: 150px; object-fit: cover; display: block; }
+.admin-category-body { display: grid; gap: 4px; padding: 16px 18px 18px; }
+.admin-category-body > span { color: #F08A38; font-family: var(--serif); font-size: 22px; line-height: 1; }
+.admin-category-card strong { font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1.05; text-transform: none; letter-spacing: 0; }
+.admin-category-card small, .admin-category-card em { color: var(--muted-ink); font-style: normal; font-size: 13px; text-transform: none; letter-spacing: 0; }
 .admin-status { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
 .admin-error { color: #8a3b32; font-size: 13px; }
 .admin-ok { color: #315744; font-size: 13px; }
@@ -78,7 +89,7 @@
   .admin-main { padding: 24px 16px 64px; }
   .admin-main h1 { font-size: 32px; }
   .admin-row { flex-wrap: wrap; align-items: flex-start; }
-  .product-browser-head, .product-filters, .product-list-item { display: grid; grid-template-columns: 1fr; }
+  .product-browser-head, .product-filters, .product-list-item, .admin-category-grid { display: grid; grid-template-columns: 1fr; }
   .product-list-item { grid-template-columns: 54px minmax(0, 1fr); }
   .product-list-price, .product-list-item .admin-status { grid-column: 2; }
   .admin-photos figure { width: min(140px, 46vw); }
