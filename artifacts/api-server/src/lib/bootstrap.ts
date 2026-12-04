@@ -45,6 +45,7 @@ async function ensureSchema() {
       description jsonb NOT NULL
     );
     ALTER TABLE products ADD COLUMN IF NOT EXISTS compare_at_price integer;
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS dimensions text NOT NULL DEFAULT '';
     CREATE TABLE IF NOT EXISTS product_images (
       id text PRIMARY KEY,
       product_id text NOT NULL,
@@ -78,6 +79,7 @@ async function ensureSchema() {
       quantity integer NOT NULL,
       unit_price integer NOT NULL
     );
+    ALTER TABLE order_lines ADD COLUMN IF NOT EXISTS dimensions text NOT NULL DEFAULT '';
   `);
 }
 

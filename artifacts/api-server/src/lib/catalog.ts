@@ -55,6 +55,7 @@ export async function loadStore() {
       title: text(row.title),
       subtitle: text(row.subtitle),
       description: text(row.description),
+      dimensions: typeof row.dimensions === "string" ? row.dimensions : "",
       images: imageByProduct.get(row.id) || [],
     })),
   };
@@ -92,6 +93,7 @@ export async function loadOrders() {
         title: line.title,
         quantity: line.quantity,
         unitPrice: line.unit_price,
+        dimensions: typeof line.dimensions === "string" ? line.dimensions : "",
       })),
   }));
 }

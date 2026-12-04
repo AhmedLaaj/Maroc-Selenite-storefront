@@ -152,6 +152,7 @@ const productBody = z.object({
   title: localized,
   subtitle: localized,
   description: localized,
+  dimensions: z.string().trim().max(160).default(""),
 });
 
 router.post("/products", async (req, res) => {
@@ -163,9 +164,9 @@ router.post("/products", async (req, res) => {
   const id = randomUUID();
   const data = parsed.data;
   await pool.query(
-    `INSERT INTO products (id, slug, category_id, price, compare_at_price, published, sort_order, tone, title, subtitle, description)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [id, data.slug, data.categoryId || null, data.price, data.compareAtPrice ?? null, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description)],
+    `INSERT INTO products (id, slug, category_id, price, compare_at_price, published, sort_order, tone, title, subtitle, description, dimensions)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [id, data.slug, data.categoryId || null, data.price, data.compareAtPrice ?? null, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description), data.dimensions],
   );
   res.status(201).json({ id });
 });
@@ -178,8 +179,8 @@ router.put("/products/:id", async (req, res) => {
   }
   const data = parsed.data;
   await pool.query(
-    `UPDATE products SET slug=$1, category_id=$2, price=$3, compare_at_price=$4, published=$5, sort_order=$6, tone=$7, title=$8, subtitle=$9, description=$10 WHERE id=$11`,
-    [data.slug, data.categoryId || null, data.price, data.compareAtPrice ?? null, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description), req.params.id],
+    `UPDATE products SET slug=$1, category_id=$2, price=$3, compare_at_price=$4, published=$5, sort_order=$6, tone=$7, title=$8, subtitle=$9, description=$10, dimensions=$11 WHERE id=$12`,
+    [data.slug, data.categoryId || null, data.price, data.compareAtPrice ?? null, data.published, data.sortOrder, data.tone, JSON.stringify(data.title), JSON.stringify(data.subtitle), JSON.stringify(data.description), data.dimensions, req.params.id],
   );
   res.json({ ok: true });
 });

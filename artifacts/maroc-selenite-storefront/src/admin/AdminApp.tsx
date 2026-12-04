@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
+import { toast } from "@/hooks/use-toast";
 import { aboutParagraphs, defaultHeroHref, defaultHeroImage, defaultHeroTitle, promises, shopAddress, shopMapQuery } from "@/site-content";
 import "./admin.css";
 
@@ -8,7 +9,7 @@ type Category = { id: string; parentId: string | null; slug: string; name: Local
 type ProductImage = { id: string; original: string; published: string };
 type Product = {
   id: string; slug: string; categoryId: string | null; price: number; compareAtPrice: number | null; published: boolean; sortOrder: number; tone: string;
-  title: Localized; subtitle: Localized; description: Localized; images: ProductImage[];
+  title: Localized; subtitle: Localized; description: Localized; dimensions: string; images: ProductImage[];
 };
 type HomePromise = { title: Localized; text: Localized };
 type HomeContent = {
@@ -43,7 +44,7 @@ type Store = {
 };
 type Order = {
   id: string; name: string; email: string; phone: string; city: string; note: string; status: string; createdAt: string;
-  lines: { id: string; title: string; quantity: number; unitPrice: number }[];
+  lines: { id: string; title: string; quantity: number; unitPrice: number; dimensions?: string }[];
 };
 type ContactMessage = { id: string; name: string; email: string; message: string; status: string; createdAt: string };
 
@@ -93,8 +94,6 @@ export default function AdminApp() {
   const [store, setStore] = useState<Store | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
 
   async function load() {
     const [nextStore, nextOrders, nextMessages] = await Promise.all([
@@ -112,19 +111,17 @@ export default function AdminApp() {
   }, []);
 
   useEffect(() => {
-    if (authed) load().catch((reason: Error) => setError(reason.message));
+    if (authed) load().catch((reason: Error) => toast({ title: reason.message, variant: "destructive" }));
   }, [authed]);
 
-  async function run(work: () => Promise<void | string>) {
-    setError("");
-    setMessage("");
+  async function run(work: () => Promise<void | string>, success = "Enregistré") {
     try {
       const next = await work();
-      setMessage("Enregistré");
+      toast({ title: success });
       await load();
       if (next) setLocation(next);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Action impossible");
+      toast({ title: reason instanceof Error ? reason.message : "Action impossible", variant: "destructive" });
     }
   }
 
@@ -139,18 +136,23 @@ export default function AdminApp() {
       <button className="linkish" onClick={() => api("/api/admin/logout", { method: "POST" }).finally(() => setAuthed(false))}>Quitter</button>
     </aside>
     <main className="admin-main">
-      {error && <p className="admin-error">{error}</p>}
-      {message && <p className="admin-ok">{message}</p>}
       {store && section === "home" && <HomeEditor store={store} onSave={(home, previewNotice) => run(async () => { await api("/api/admin/home", { method: "PUT", body: JSON.stringify(home) }); await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ previewNotice, watermarkCorner: store.settings.watermarkCorner, watermarkOpacity: store.settings.watermarkOpacity }) }); })} onUpload={async (file) => {
         const body = new FormData();
         body.append("file", file);
-        return api<{ url: string }>("/api/admin/media", { method: "POST", body });
+        try {
+          const uploaded = await api<{ url: string }>("/api/admin/media", { method: "POST", body });
+          toast({ title: "Image ajoutée" });
+          return uploaded;
+        } catch (reason) {
+          toast({ title: reason instanceof Error ? reason.message : "Action impossible", variant: "destructive" });
+          throw reason;
+        }
       }} />}
-      {store && section === "categories" && <CategoriesEditor store={store} onCreate={(body) => run(async () => { await api("/api/admin/categories", { method: "POST", body: JSON.stringify(body) }); })} onUpdate={(categoryId, body) => run(async () => { await api(`/api/admin/categories/${categoryId}`, { method: "PUT", body: JSON.stringify(body) }); })} onDelete={(categoryId) => run(async () => { await api(`/api/admin/categories/${categoryId}`, { method: "DELETE" }); })} />}
-      {store && section === "products" && <ProductsEditor store={store} id={id} open={(productId) => setLocation(productId ? `/admin/products/${productId}` : "/admin/products")} onCreate={(body) => run(async () => { const created = await api<{ id: string }>("/api/admin/products", { method: "POST", body: JSON.stringify(body) }); return `/admin/products/${created.id}`; })} onUpdate={(productId, body) => run(async () => { await api(`/api/admin/products/${productId}`, { method: "PUT", body: JSON.stringify(body) }); })} onDelete={(productId) => run(async () => { await api(`/api/admin/products/${productId}`, { method: "DELETE" }); return "/admin/products"; })} onUpload={async (productId, file) => { const body = new FormData(); body.append("file", file); await api(`/api/admin/products/${productId}/images`, { method: "POST", body }); await load(); }} onDeleteImage={(imageId) => run(async () => { await api(`/api/admin/images/${imageId}`, { method: "DELETE" }); })} />}
-      {store && section === "watermark" && <WatermarkEditor store={store} onSave={(body) => run(() => api("/api/admin/settings", { method: "PUT", body: JSON.stringify(body) }).then(() => undefined))} onUpload={(file) => run(async () => { const body = new FormData(); body.append("file", file); await api("/api/admin/watermark", { method: "POST", body }); })} />}
-      {section === "orders" && <OrdersEditor orders={orders} onStatus={(orderId, status) => run(async () => { await api(`/api/admin/orders/${orderId}`, { method: "PATCH", body: JSON.stringify({ status }) }); })} />}
-      {section === "messages" && <MessagesEditor messages={messages} onStatus={(messageId, status) => run(async () => { await api(`/api/admin/messages/${messageId}`, { method: "PATCH", body: JSON.stringify({ status }) }); })} />}
+      {store && section === "categories" && <CategoriesEditor store={store} onCreate={(body) => run(async () => { await api("/api/admin/categories", { method: "POST", body: JSON.stringify(body) }); })} onUpdate={(categoryId, body) => run(async () => { await api(`/api/admin/categories/${categoryId}`, { method: "PUT", body: JSON.stringify(body) }); })} onDelete={(categoryId) => run(async () => { await api(`/api/admin/categories/${categoryId}`, { method: "DELETE" }); }, "Supprimé")} />}
+      {store && section === "products" && <ProductsEditor store={store} id={id} open={(productId) => setLocation(productId ? `/admin/products/${productId}` : "/admin/products")} onCreate={(body) => run(async () => { const created = await api<{ id: string }>("/api/admin/products", { method: "POST", body: JSON.stringify(body) }); return `/admin/products/${created.id}`; })} onUpdate={(productId, body) => run(async () => { await api(`/api/admin/products/${productId}`, { method: "PUT", body: JSON.stringify(body) }); })} onDelete={(productId) => run(async () => { await api(`/api/admin/products/${productId}`, { method: "DELETE" }); return "/admin/products"; }, "Supprimé")} onUpload={async (productId, file) => { try { const body = new FormData(); body.append("file", file); await api(`/api/admin/products/${productId}/images`, { method: "POST", body }); toast({ title: "Photo ajoutée" }); await load(); } catch (reason) { toast({ title: reason instanceof Error ? reason.message : "Action impossible", variant: "destructive" }); } }} onDeleteImage={(imageId) => run(async () => { await api(`/api/admin/images/${imageId}`, { method: "DELETE" }); }, "Photo retirée")} />}
+      {store && section === "watermark" && <WatermarkEditor store={store} onSave={(body) => run(() => api("/api/admin/settings", { method: "PUT", body: JSON.stringify(body) }).then(() => undefined))} onUpload={(file) => run(async () => { const body = new FormData(); body.append("file", file); await api("/api/admin/watermark", { method: "POST", body }); }, "Logo ajouté")} />}
+      {section === "orders" && <OrdersEditor orders={orders} onStatus={(orderId, status) => run(async () => { await api(`/api/admin/orders/${orderId}`, { method: "PATCH", body: JSON.stringify({ status }) }); }, "Statut mis à jour")} />}
+      {section === "messages" && <MessagesEditor messages={messages} onStatus={(messageId, status) => run(async () => { await api(`/api/admin/messages/${messageId}`, { method: "PATCH", body: JSON.stringify({ status }) }); }, "Statut mis à jour")} />}
     </main>
   </div>;
 }
@@ -236,8 +238,12 @@ function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: 
   useEffect(() => { setHome(asLive(store.home)); setPreviewNotice(store.settings.previewNotice); }, [store.home, store.settings.previewNotice]);
   const uploadInto = async (file: File | undefined) => {
     if (!file) return;
-    const uploaded = await onUpload(file);
-    setHome((current) => ({ ...current, heroImage: uploaded.url }));
+    try {
+      const uploaded = await onUpload(file);
+      setHome((current) => ({ ...current, heroImage: uploaded.url }));
+    } catch {
+      return;
+    }
   };
   const setPromise = (index: number, patch: Partial<HomePromise>) => setHome((current) => ({
     ...current,
@@ -445,7 +451,7 @@ function ProductForm({ product, categories, onCreate, onUpdate, onDelete, onUplo
   onUpload: (id: string, file: File) => Promise<void>;
   onDeleteImage: (id: string) => void;
 }) {
-  const [value, setValue] = useState<Omit<Product, "id" | "images">>(() => product ? (({ id: _id, images: _images, ...rest }) => rest)(product) : { slug: "", categoryId: null, price: 0, compareAtPrice: null, published: false, sortOrder: 0, tone: "mineral", title: emptyText(), subtitle: emptyText(), description: emptyText() });
+  const [value, setValue] = useState<Omit<Product, "id" | "images">>(() => product ? (({ id: _id, images: _images, ...rest }) => rest)(product) : { slug: "", categoryId: null, price: 0, compareAtPrice: null, published: false, sortOrder: 0, tone: "mineral", title: emptyText(), subtitle: emptyText(), description: emptyText(), dimensions: "" });
   useEffect(() => { if (product) setValue((({ id: _id, images: _images, ...rest }) => rest)(product)); }, [product]);
   const save = (event: FormEvent) => { event.preventDefault(); if (product) onUpdate(product.id, value); else onCreate(value); };
   return <form onSubmit={save}>
@@ -457,6 +463,7 @@ function ProductForm({ product, categories, onCreate, onUpdate, onDelete, onUplo
     <div className="lang-grid">
       <div className="form-field"><label>Slug</label><input value={value.slug} required onChange={(event) => setValue({ ...value, slug: event.target.value })} /></div>
       <div className="form-field"><label>Prix USD</label><input type="number" min={0} value={value.price} onChange={(event) => setValue({ ...value, price: Number(event.target.value) })} /></div>
+      <div className="form-field"><label htmlFor="product-dimensions">Dimensions</label><input id="product-dimensions" value={value.dimensions || ""} placeholder="12 × 8 × 4 cm" onChange={(event) => setValue({ ...value, dimensions: event.target.value })} /></div>
       <div className="form-field"><label>Ancien prix USD</label><input type="number" min={0} value={value.compareAtPrice ?? ""} onChange={(event) => setValue({ ...value, compareAtPrice: event.target.value === "" ? null : Number(event.target.value) })} /></div>
       <div className="form-field"><label>Catégorie</label><select value={value.categoryId || ""} onChange={(event) => setValue({ ...value, categoryId: event.target.value || null })}><option value="">Aucune</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parentId ? "— " : ""}{category.name.fr}</option>)}</select></div>
       <div className="form-field"><label>Ordre</label><input type="number" value={value.sortOrder} onChange={(event) => setValue({ ...value, sortOrder: Number(event.target.value) })} /></div>
@@ -515,7 +522,7 @@ function OrdersEditor({ orders, onStatus }: { orders: Order[]; onStatus: (id: st
       <div className="admin-row"><strong>{order.name}</strong><span className="admin-status">{labels[order.status] || order.status}</span></div>
       <p>{order.email} · {order.phone} · {order.city}</p>
       {order.note && <p>{order.note}</p>}
-      <ul>{order.lines.map((line) => <li key={line.id}>{line.quantity} × {line.title} — {line.unitPrice} USD</li>)}</ul>
+      <ul>{order.lines.map((line) => <li key={line.id}>{line.quantity} × {line.title}{line.dimensions ? ` · ${line.dimensions}` : ""} — {line.unitPrice} USD</li>)}</ul>
       <div className="admin-actions">
         <button type="button" className="button-outline" onClick={() => onStatus(order.id, "contacted")}>Marquer contactée</button>
         <button type="button" className="button-outline" onClick={() => onStatus(order.id, "closed")}>Fermer</button>

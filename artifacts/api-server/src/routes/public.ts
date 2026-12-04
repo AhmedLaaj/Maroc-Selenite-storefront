@@ -76,8 +76,8 @@ router.post("/order-requests", async (req, res) => {
   );
   for (const line of chosen) {
     await pool.query(
-      "INSERT INTO order_lines (id, request_id, product_id, title, quantity, unit_price) VALUES ($1,$2,$3,$4,$5,$6)",
-      [randomUUID(), id, line.product.id, line.product.title.fr, line.quantity, line.product.price],
+      "INSERT INTO order_lines (id, request_id, product_id, title, quantity, unit_price, dimensions) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+      [randomUUID(), id, line.product.id, line.product.title.fr, line.quantity, line.product.price, line.product.dimensions || ""],
     );
   }
   res.status(201).json({ id });

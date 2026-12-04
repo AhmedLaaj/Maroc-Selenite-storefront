@@ -1311,3 +1311,14 @@ html[dir="rtl"] .slide-previous { animation-name: slide-in-next; }
   .home-rail-heading { align-items: flex-start; }
   .hero-slider h1 { font-size: 34px; }
 }
+.shop-toast-viewport { top: auto; bottom: 18px; inset-inline-end: 18px; inset-inline-start: auto; }
+.shop-toast { background: #111; color: #fff; border: 0; border-inline-start: 4px solid #F08A38; border-radius: 2px; box-shadow: 0 14px 34px rgba(0, 0, 0, .22); padding: 14px 40px 14px 16px; }
+.shop-toast-error { background: #8a3b32; border-inline-start-color: #111; }
+.shop-toast [data-radix-toast-title], .shop-toast .text-sm { color: #fff; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.product-dimensions { margin: 6px 0 0; font-size: 14px; line-height: 1.4; color: #333; }
+.product-dimensions span { margin-inline-end: 6px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #777; }
+.detail-copy .product-dimensions { margin: 14px 0 0; font-size: 16px; }
+.cart-row .product-dimensions { margin-top: 4px; }
+@media (max-width: 640px) {
+  .shop-toast-viewport { inset-inline: 12px; width: auto; max-width: none; }
+}

@@ -4,13 +4,14 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Menu, M
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
+import { toast } from '@/hooks/use-toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import AdminApp from '@/admin/AdminApp';
 import { aboutParagraphs, categoryDescriptions, defaultHeroHref, defaultHeroImage, defaultHeroTitle, faqItems, helperPages, mapFromQuery, privacySections, privacyTitle, promises, qualityText, qualityTitle, shopAddress, shopEmails, shopMapQuery, shopPhone, socialLinks, termsSections, termsTitle, whatsappHref } from '@/site-content';
 import '@/index.css';
 
 type Locale = 'fr' | 'en' | 'ar';
-type Product = { id: string; slug: string; category: string; price: number; compareAt?: number | null; image: string; tone: string; title: Record<Locale,string>; subtitle: Record<Locale,string>; description: Record<Locale,string> };
+type Product = { id: string; slug: string; category: string; price: number; compareAt?: number | null; image: string; tone: string; dimensions?: string; title: Record<Locale,string>; subtitle: Record<Locale,string>; description: Record<Locale,string> };
 type CartItem = { id: string; quantity: number };
 type StoreContextValue = { locale: Locale; setLocale: (locale: Locale) => void; cart: CartItem[]; add: (id:string, quantity?:number) => void; change: (id:string, delta:number) => void; remove: (id:string) => void; clear: () => void; t: (key:string) => string };
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -78,8 +79,8 @@ function CatalogProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     fetch('/api/store', { credentials: 'include' }).then((response) => response.ok ? response.json() : Promise.reject(new Error('store'))).then((data) => {
       if (cancelled) return;
-      const products: Product[] = (data.products || []).map((product: { id: string; slug: string; categoryId?: string | null; price: number; compareAtPrice?: number | null; tone?: string; title: Product['title']; subtitle: Product['subtitle']; description: Product['description']; images?: { url: string }[] }) => ({
-        id: product.id, slug: product.slug, category: product.categoryId || '', price: product.price, compareAt: product.compareAtPrice ?? null, image: product.images?.[0]?.url || '', tone: product.tone || 'mineral', title: product.title, subtitle: product.subtitle, description: product.description,
+      const products: Product[] = (data.products || []).map((product: { id: string; slug: string; categoryId?: string | null; price: number; compareAtPrice?: number | null; dimensions?: string; tone?: string; title: Product['title']; subtitle: Product['subtitle']; description: Product['description']; images?: { url: string }[] }) => ({
+        id: product.id, slug: product.slug, category: product.categoryId || '', price: product.price, compareAt: product.compareAtPrice ?? null, dimensions: product.dimensions || '', image: product.images?.[0]?.url || '', tone: product.tone || 'mineral', title: product.title, subtitle: product.subtitle, description: product.description,
       }));
       setCatalog({ products, home: data.home ?? null, categories: (data.categories || []).map((category: ShopCategory) => ({ ...category, description: category.description || { fr:'', en:'', ar:'' } })), previewNotice: Boolean(data.settings?.previewNotice), ready: true });
     }).catch(() => undefined);
@@ -177,6 +178,16 @@ function Footer() {
   </footer>;
 }
 
+function dimensionLabel(locale: Locale) {
+  return locale === 'ar' ? 'الأبعاد' : 'Dimensions';
+}
+
+function Dimensions({ product, locale }: { product: Product; locale: Locale }) {
+  const size = product.dimensions?.trim();
+  if (!size) return null;
+  return <p className="product-dimensions"><span>{dimensionLabel(locale)}</span> {size}</p>;
+}
+
 function PriceTag({ product, locale }: { product: Product; locale: Locale }) {
   const sale = product.compareAt && product.compareAt > product.price;
   return <span className="price">{sale && <s>{fmt(product.compareAt || 0, locale)}</s>} {fmt(product.price, locale)}</span>;
@@ -186,7 +197,7 @@ function ProductCard({ product }: { product:Product }) {
   const { locale } = useStore();
   return <Link href={`/products/${product.slug}`} className="product-card" data-testid={`card-product-${product.id}`}>
     <div className={`product-image tone-${product.tone}`}>{product.image && <img src={product.image} alt={copyProduct(product,locale)} loading="lazy"/>}</div>
-    <div className="product-meta"><div><h3>{copyProduct(product,locale)}</h3>{product.subtitle[locale] && product.subtitle[locale] !== product.title[locale] && <p>{product.subtitle[locale]}</p>}</div><PriceTag product={product} locale={locale}/></div>
+    <div className="product-meta"><div><h3>{copyProduct(product,locale)}</h3>{product.subtitle[locale] && product.subtitle[locale] !== product.title[locale] && <p>{product.subtitle[locale]}</p>}<Dimensions product={product} locale={locale}/></div><PriceTag product={product} locale={locale}/></div>
   </Link>;
 }
 
@@ -408,7 +419,7 @@ function ProductDetail() {
   return <main className="page-wrap">
     <div className="detail-layout">
       <div className="detail-image"><img src={product.image} alt={copyProduct(product,locale)}/></div>
-      <div className="detail-copy"><div className="eyebrow">{product.subtitle[locale]}</div><h1>{copyProduct(product,locale)}</h1><PriceTag product={product} locale={locale}/>{product.description[locale] && <p>{product.description[locale]}</p>}
+      <div className="detail-copy"><div className="eyebrow">{product.subtitle[locale]}</div><h1>{copyProduct(product,locale)}</h1><PriceTag product={product} locale={locale}/><Dimensions product={product} locale={locale}/>{product.description[locale] && <p>{product.description[locale]}</p>}
         <div className="detail-note">{t('checkoutNotice')}</div>
         <div className="detail-actions"><div className="quantity"><button aria-label={locale==='fr'?'Diminuer la quantité':locale==='ar'?'تقليل الكمية':'Decrease quantity'} onClick={()=>setQuantity(Math.max(1,quantity-1))} data-testid="button-quantity-minus"><Minus size={14}/></button><span data-testid="text-quantity">{quantity}</span><button aria-label={locale==='fr'?'Augmenter la quantité':locale==='ar'?'زيادة الكمية':'Increase quantity'} onClick={()=>setQuantity(quantity+1)} data-testid="button-quantity-plus"><Plus size={14}/></button></div><button className="button-primary" onClick={()=>add(product.id,quantity)} data-testid="button-add-cart">{t('add')} <ShoppingBag size={14}/></button></div>
         <Link href={`/collections/${categories.find((item) => item.id === product.category)?.slug || 'candle-holders'}`} className="continue-link"><ArrowLeft size={14}/> {t('continue')}</Link>
@@ -445,7 +456,7 @@ function Cart() {
   return <main className="page-wrap">
     <header className="page-header"><div className="eyebrow">{t('preview')}</div><h1>{t('cartTitle')}</h1></header>
     {!entries.length ? <div className="cart-empty"><ShoppingBag size={25} strokeWidth={1}/><h2>{sent ? t('requestSent') : t('cartEmpty')}</h2><p>{sent ? '' : t('cartEmptyHint')}</p><Link href="/collections/candle-holders" className="button-primary">{t('continue')} <ArrowRight size={14}/></Link></div> :
-      <div className="cart-layout"><div>{entries.map(({item,product})=><article className="cart-row" key={item.id} data-testid={`row-cart-${item.id}`}><Link href={`/products/${product.slug}`}><img src={product.image} alt={product.title[locale]}/></Link><div><Link href={`/products/${product.slug}`} className="utility-link"><h3>{product.title[locale]}</h3></Link><p>{product.subtitle[locale]}</p><div className="quantity"><button aria-label={locale==='fr'?'Diminuer la quantité':locale==='ar'?'تقليل الكمية':'Decrease quantity'} onClick={()=>change(item.id,-1)} data-testid={`button-qty-minus-${item.id}`}><Minus size={12}/></button><span>{item.quantity}</span><button aria-label={locale==='fr'?'Augmenter la quantité':locale==='ar'?'زيادة الكمية':'Increase quantity'} onClick={()=>change(item.id,1)} data-testid={`button-qty-plus-${item.id}`}><Plus size={12}/></button></div><button className="cart-remove" onClick={()=>remove(item.id)} data-testid={`button-remove-${item.id}`}>{t('remove')}</button></div><span className="price">{fmt(product.price*item.quantity,locale)}</span></article>)}</div>
+      <div className="cart-layout"><div>{entries.map(({item,product})=><article className="cart-row" key={item.id} data-testid={`row-cart-${item.id}`}><Link href={`/products/${product.slug}`}><img src={product.image} alt={product.title[locale]}/></Link><div><Link href={`/products/${product.slug}`} className="utility-link"><h3>{product.title[locale]}</h3></Link><p>{product.subtitle[locale]}</p><Dimensions product={product} locale={locale}/><div className="quantity"><button aria-label={locale==='fr'?'Diminuer la quantité':locale==='ar'?'تقليل الكمية':'Decrease quantity'} onClick={()=>change(item.id,-1)} data-testid={`button-qty-minus-${item.id}`}><Minus size={12}/></button><span>{item.quantity}</span><button aria-label={locale==='fr'?'Augmenter la quantité':locale==='ar'?'زيادة الكمية':'Increase quantity'} onClick={()=>change(item.id,1)} data-testid={`button-qty-plus-${item.id}`}><Plus size={12}/></button></div><button className="cart-remove" onClick={()=>remove(item.id)} data-testid={`button-remove-${item.id}`}>{t('remove')}</button></div><span className="price">{fmt(product.price*item.quantity,locale)}</span></article>)}</div>
       <aside className="cart-summary"><h2>{t('cartTitle')}</h2><div className="summary-line"><span>{t('subtotal')}</span><span>{fmt(total,locale)}</span></div><div className="summary-line"><span>{t('shipping')}</span><span>{t('notCalculated')}</span></div><div className="summary-line total"><span>{t('demoPrice')}</span><span>{fmt(total,locale)}</span></div><div className="notice-box">{t('checkoutNotice')}</div><form onSubmit={async (event) => { event.preventDefault(); const data = new FormData(event.currentTarget); setPending(true); setRequestError(''); try { const response = await fetch('/api/order-requests', { method:'POST', credentials:'include', headers:{'content-type':'application/json'}, body: JSON.stringify({ name: data.get('name'), email: data.get('email'), phone: data.get('phone'), city: data.get('city'), note: data.get('note') || '', lines: entries.map(({item}) => ({ productId: item.id, quantity: item.quantity })) }) }); if (!response.ok) throw new Error('request'); clear(); setSent(true); } catch { setRequestError(t('requestError')); } finally { setPending(false); } }}><div className="form-field"><label htmlFor="order-name">{t('name')}</label><input required id="order-name" name="name" data-testid="input-order-name"/></div><div className="form-field"><label htmlFor="order-email">{t('email')}</label><input required type="email" id="order-email" name="email" data-testid="input-order-email"/></div><div className="form-field"><label htmlFor="order-phone">{t('phone')}</label><input required id="order-phone" name="phone" data-testid="input-order-phone"/></div><div className="form-field"><label htmlFor="order-city">{t('city')}</label><input required id="order-city" name="city" data-testid="input-order-city"/></div><div className="form-field"><label htmlFor="order-note">{t('note')}</label><textarea id="order-note" name="note" data-testid="input-order-note"/></div>{requestError && <p className="admin-error">{requestError}</p>}<button className="button-primary" style={{width:'100%',marginTop:16}} disabled={pending} data-testid="button-checkout">{t('checkout')} <ArrowRight size={14}/></button></form></aside></div>}
   </main>;
 }
@@ -585,7 +596,10 @@ function App() {
   const [cart,setCart] = useState<CartItem[]>(()=>{try{return JSON.parse(localStorage.getItem('maroc-cart')||'[]') as CartItem[];}catch{return [];}});
   useEffect(()=>{localStorage.setItem('maroc-locale',locale);},[locale]);
   useEffect(()=>{localStorage.setItem('maroc-cart',JSON.stringify(cart));},[cart]);
-  const add=(id:string,quantity=1)=>setCart(current=>current.some(item=>item.id===id)?current.map(item=>item.id===id?{...item,quantity:item.quantity+quantity}:item):[...current,{id,quantity}]);
+  const add=(id:string,quantity=1)=>{
+    setCart(current=>current.some(item=>item.id===id)?current.map(item=>item.id===id?{...item,quantity:item.quantity+quantity}:item):[...current,{id,quantity}]);
+    toast({ title: locale==='fr' ? 'Ajouté au panier' : locale==='ar' ? 'أُضيف إلى الحقيبة' : 'Added to bag' });
+  };
   const change=(id:string,delta:number)=>setCart(current=>current.map(item=>item.id===id?{...item,quantity:item.quantity+delta}:item).filter(item=>item.quantity>0));
   const remove=(id:string)=>setCart(current=>current.filter(item=>item.id!==id));
   const clear=()=>setCart([]);
