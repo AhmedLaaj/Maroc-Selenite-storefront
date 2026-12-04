@@ -1,17 +1,24 @@
 export type Locale = "fr" | "en" | "ar";
 
-export const shopPhone = "+212711631719";
+export const shopPhone = "+212 6648015775";
 export const shopEmails = ["contact@marocselenite.com", "marocselenite@gmail.com"];
-export const whatsappHref = "https://wa.me/212711631719";
+export const whatsappHref = "https://wa.me/2126648015775";
 export const socialLinks = [
   { id: "facebook", label: "Facebook", href: "" },
-  { id: "x", label: "X", href: "" },
   { id: "instagram", label: "Instagram", href: "" },
+  { id: "email", label: "Email", href: "mailto:contact@marocselenite.com" },
 ];
 export const shopAddress = ["Dr Soukane, Old Hassoune, Benssassi", "40000 Marrakech, Morocco"];
 export const shopMapQuery = "Dr Soukane Old Hassoune Benssassi, 40000 Marrakech, Morocco";
-export const shopMapEmbed = `https://maps.google.com/maps?q=${encodeURIComponent(shopMapQuery)}&z=16&output=embed`;
-export const shopMapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shopMapQuery)}`;
+export function mapFromQuery(query: string) {
+  const encoded = encodeURIComponent(query);
+  return {
+    embed: `https://maps.google.com/maps?q=${encoded}&z=16&output=embed`,
+    link: `https://www.google.com/maps/search/?api=1&query=${encoded}`,
+  };
+}
+export const shopMapEmbed = mapFromQuery(shopMapQuery).embed;
+export const shopMapLink = mapFromQuery(shopMapQuery).link;
 
 type Block = Record<Locale, string>;
 const block = (fr: string, en: string, ar: string): Block => ({ fr, en, ar });
@@ -314,21 +321,21 @@ export const faqItems: Record<Locale, [string, string][]> = {
     ["Dans quelle monnaie sont les prix ?", "Les prix affichés sont ceux du site d’origine, en dollars américains."],
     ["Livrez-vous ?", "La boutique annonce une livraison rapide. Les délais varient selon le lieu. La boutique n’est pas responsable des retards du transporteur."],
     ["Puis-je retourner une pièce ?", "La boutique annonce un retour gratuit pour les pièces non utilisées et non endommagées. La durée exacte n’est pas précisée dans les conditions actuelles."],
-    ["Comment joindre la boutique ?", "Par téléphone au +212711631719, par e-mail à contact@marocselenite.com ou marocselenite@gmail.com, par WhatsApp, ou avec le formulaire de contact."],
+    ["Comment joindre la boutique ?", "Par téléphone au +212 6648015775, par e-mail à contact@marocselenite.com ou marocselenite@gmail.com, par WhatsApp, ou avec le formulaire de contact."],
   ],
   en: [
     ["How do I place an order?", "Choose your pieces and send a request with your name, email, phone, city and a note. No payment is taken online. The shop receives the request and contacts you."],
     ["Which currency are the prices in?", "The prices shown are the original shop prices, in US dollars."],
     ["Do you deliver?", "The shop states fast delivery. Shipping times vary by location. The shop is not responsible for delays caused by the carrier."],
     ["Can I return a piece?", "The shop states free returns for unused and undamaged pieces. The exact period is not specified in the current terms."],
-    ["How do I reach the shop?", "By phone at +212711631719, by email at contact@marocselenite.com or marocselenite@gmail.com, by WhatsApp, or with the contact form."],
+    ["How do I reach the shop?", "By phone at +212 6648015775, by email at contact@marocselenite.com or marocselenite@gmail.com, by WhatsApp, or with the contact form."],
   ],
   ar: [
     ["كيف أرسل طلباً؟", "اختر القطع وأرسل طلباً باسمك وبريدك وهاتفك ومدينتك وملاحظة. لا يُؤخذ أي دفع عبر الموقع. يستلم المتجر الطلب ويتواصل معك."],
     ["بأي عملة الأسعار؟", "الأسعار المعروضة هي أسعار الموقع الأصلي، بالدولار الأمريكي."],
     ["هل توفّرون التوصيل؟", "يعلن المتجر عن توصيل سريع. تختلف المدة حسب المكان. المتجر غير مسؤول عن تأخير شركة النقل."],
     ["هل يمكن إرجاع قطعة؟", "يعلن المتجر عن إرجاع مجاني للقطع غير المستخدمة وغير المتضررة. المدة المحددة غير مذكورة في الشروط الحالية."],
-    ["كيف أتواصل مع المتجر؟", "بالهاتف +212711631719، أو بالبريد contact@marocselenite.com و marocselenite@gmail.com، أو عبر واتساب، أو بنموذج الاتصال."],
+    ["كيف أتواصل مع المتجر؟", "بالهاتف +212 6648015775، أو بالبريد contact@marocselenite.com و marocselenite@gmail.com، أو عبر واتساب، أو بنموذج الاتصال."],
   ],
 };
 
@@ -360,9 +367,9 @@ export const helperPages: Record<"delivery" | "returns" | "cookies" | "service",
   service: {
     title: block("Service client", "Customer Services", "خدمة الزبائن"),
     body: block(
-      "Pour une question, écrivez à contact@marocselenite.com ou marocselenite@gmail.com, appelez le +212711631719, ou utilisez la page Contact.",
-      "For a question, write to contact@marocselenite.com or marocselenite@gmail.com, call +212711631719, or use the Contact page.",
-      "لسؤال، راسل contact@marocselenite.com أو marocselenite@gmail.com، أو اتصل على +212711631719، أو استخدم صفحة الاتصال.",
+      "Pour une question, écrivez à contact@marocselenite.com ou marocselenite@gmail.com, appelez le +212 6648015775, ou utilisez la page Contact.",
+      "For a question, write to contact@marocselenite.com or marocselenite@gmail.com, call +212 6648015775, or use the Contact page.",
+      "لسؤال، راسل contact@marocselenite.com أو marocselenite@gmail.com، أو اتصل على +212 6648015775، أو استخدم صفحة الاتصال.",
     ),
   },
 };

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
-import { aboutParagraphs, defaultHeroHref, defaultHeroImage, defaultHeroTitle, promises } from "@/site-content";
+import { aboutParagraphs, defaultHeroHref, defaultHeroImage, defaultHeroTitle, promises, shopAddress, shopMapQuery } from "@/site-content";
 import "./admin.css";
 
 type Localized = { fr: string; en: string; ar: string };
@@ -21,6 +21,7 @@ type HomeContent = {
   about?: Localized[];
   newCollectionIds?: string[];
   popularIds?: string[];
+  location?: { line1?: string; line2?: string; mapQuery?: string };
 };
 type LiveHome = {
   layout: "live";
@@ -32,6 +33,7 @@ type LiveHome = {
   about: Localized[];
   newCollectionIds: string[];
   popularIds: string[];
+  location: { line1: string; line2: string; mapQuery: string };
 };
 type Store = {
   settings: { previewNotice: boolean; watermarkUrl: string | null; watermarkCorner: string; watermarkOpacity: number };
@@ -187,6 +189,11 @@ function asLive(stored: HomeContent | null): LiveHome {
     about: live?.about?.length ? live.about.map(copyText) : aboutParagraphs.map(copyText),
     newCollectionIds: [...(live?.newCollectionIds || [])],
     popularIds: [...(live?.popularIds || [])],
+    location: {
+      line1: live?.location?.line1 || shopAddress[0],
+      line2: live?.location?.line2 || shopAddress[1],
+      mapQuery: live?.location?.mapQuery || shopMapQuery,
+    },
   };
 }
 
@@ -225,7 +232,7 @@ function ProductPicks({ label, ids, products, categories, onChange }: { label: s
 function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: LiveHome, previewNotice: boolean) => void; onUpload: (file: File) => Promise<{ url: string }> }) {
   const [previewNotice, setPreviewNotice] = useState(store.settings.previewNotice);
   const [home, setHome] = useState<LiveHome>(() => asLive(store.home));
-  const [panel, setPanel] = useState<null | "notice" | "hero" | "promises" | "about" | "new" | "popular">(null);
+  const [panel, setPanel] = useState<null | "notice" | "hero" | "promises" | "about" | "new" | "popular" | "place">(null);
   useEffect(() => { setHome(asLive(store.home)); setPreviewNotice(store.settings.previewNotice); }, [store.home, store.settings.previewNotice]);
   const uploadInto = async (file: File | undefined) => {
     if (!file) return;
@@ -247,6 +254,7 @@ function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: 
       <button type="button" className="home-studio-card" onClick={() => setPanel("about")}><span>04</span><strong>À propos</strong><p>{home.about[0]?.fr || "Texte à rédiger."}</p></button>
       <button type="button" className="home-studio-card" onClick={() => setPanel("new")}><span>05</span><strong>Nouvelle collection</strong><p>{home.newCollectionIds.length ? `${home.newCollectionIds.length} pièce${home.newCollectionIds.length > 1 ? "s" : ""} choisie${home.newCollectionIds.length > 1 ? "s" : ""}` : "Sélection automatique"}</p></button>
       <button type="button" className="home-studio-card" onClick={() => setPanel("popular")}><span>06</span><strong>Pièces appréciées</strong><p>{home.popularIds.length ? `${home.popularIds.length} pièce${home.popularIds.length > 1 ? "s" : ""} choisie${home.popularIds.length > 1 ? "s" : ""}` : "Sélection automatique"}</p></button>
+      <button type="button" className="home-studio-card" onClick={() => setPanel("place")}><span>07</span><strong>Lieu</strong><p>{home.location.line1}</p></button>
     </div>
   </section>;
   return <form onSubmit={save}>
@@ -279,6 +287,13 @@ function HomeEditor({ store, onSave, onUpload }: { store: Store; onSave: (home: 
     {panel === "new" && <>
       <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Nouvelle collection</h1>
       <ProductPicks label="Pièces mises en avant" ids={home.newCollectionIds} products={store.products} categories={store.categories} onChange={(newCollectionIds) => setHome((current) => ({ ...current, newCollectionIds }))} />
+    </>}
+    {panel === "place" && <>
+      <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Lieu</h1>
+      <p className="home-hint">Ces textes apparaissent sur la page Contact. La recherche Google Maps place l’épingle et le bouton « Ouvrir la carte ».</p>
+      <div className="form-field"><label htmlFor="place-line-1">Adresse, ligne 1</label><input id="place-line-1" value={home.location.line1} onChange={(event) => setHome((current) => ({ ...current, location: { ...current.location, line1: event.target.value } }))} /></div>
+      <div className="form-field"><label htmlFor="place-line-2">Adresse, ligne 2</label><input id="place-line-2" value={home.location.line2} onChange={(event) => setHome((current) => ({ ...current, location: { ...current.location, line2: event.target.value } }))} /></div>
+      <div className="form-field"><label htmlFor="place-map">Recherche Google Maps</label><input id="place-map" value={home.location.mapQuery} onChange={(event) => setHome((current) => ({ ...current, location: { ...current.location, mapQuery: event.target.value } }))} /></div>
     </>}
     {panel === "popular" && <>
       <div className="eyebrow">PAGE D’ACCUEIL</div><h1>Pièces appréciées</h1>

@@ -1094,8 +1094,8 @@ body { background: #fff; color: #111; }
 .social-icon:hover { transform: translateY(-1px); filter: brightness(1.08); }
 .social-glyph { width: 15px; height: 15px; display: block; }
 .social-facebook { background: #1877F2; }
-.social-x { background: #1DA1F2; }
 .social-instagram { background: #6b4423; }
+.social-email { background: #111; }
 .topbar-link, .topbar-links a, .topbar button { color: #fff; text-decoration: none; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .topbar-links { display: flex; align-items: center; gap: 16px; }
 .header { background: #fff; border-bottom: 1px solid #eee; position: relative; top: auto; }
@@ -1151,9 +1151,15 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .legal-page p { max-width: none; font-size: 16px; line-height: 1.75; }
 .product-image { background: #111; }
 .price s { color: #888; margin-inline-end: 8px; }
-.footer { background: #000; color: #fff; padding: 48px 5vw 28px; }
+.site-shell { display: flex; flex-direction: column; min-height: 100dvh; }
+.site-shell > main { flex: 1 0 auto; }
+.footer { background: #000; color: #fff; padding: 56px 5vw 32px; }
+.footer-brand p { font-size: 15px; line-height: 1.55; max-width: 280px; }
+.footer-column h4 { color: #fff; font-size: 12px; letter-spacing: .14em; margin-bottom: 16px; }
+.footer-column a { font-size: 15px; margin: 10px 0; }
+.footer-bottom { font-size: 13px; }
+.footer-bottom span { margin-inline-start: max(0px, calc(88px - 5vw)); }
 .footer-brand p, .footer-column a, .footer-column a:link, .footer-column a:visited, .footer-bottom, .footer a, .footer a:link, .footer a:visited, .footer a:focus { color: #fff; }
-.footer-column h4 { color: #fff; }
 .footer a:hover, .footer-column a:hover, .footer-brand a:hover, .footer a:focus-visible { color: #F08A38; text-decoration: none; }
 .footer .whatsapp-float, .footer .whatsapp-float:hover, .footer .whatsapp-float:focus, .footer .whatsapp-float:focus-visible { color: #fff; }
 .whatsapp-icon { width: 28px; height: 28px; display: block; }

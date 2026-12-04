@@ -6,7 +6,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import AdminApp from '@/admin/AdminApp';
-import { aboutParagraphs, categoryDescriptions, defaultHeroHref, defaultHeroImage, defaultHeroTitle, faqItems, helperPages, privacySections, privacyTitle, promises, qualityText, qualityTitle, shopAddress, shopEmails, shopMapEmbed, shopMapLink, shopPhone, socialLinks, termsSections, termsTitle, whatsappHref } from '@/site-content';
+import { aboutParagraphs, categoryDescriptions, defaultHeroHref, defaultHeroImage, defaultHeroTitle, faqItems, helperPages, mapFromQuery, privacySections, privacyTitle, promises, qualityText, qualityTitle, shopAddress, shopEmails, shopMapQuery, shopPhone, socialLinks, termsSections, termsTitle, whatsappHref } from '@/site-content';
 import '@/index.css';
 
 type Locale = 'fr' | 'en' | 'ar';
@@ -40,7 +40,7 @@ const demoProducts: Product[] = [
 ];
 const fmt = (n:number, _locale:Locale) => new Intl.NumberFormat('en-US', { style:'currency', currency:'USD' }).format(n);
 type HomePromise = { title: Record<Locale,string>; text: Record<Locale,string> };
-type HomeContent = { layout?: string; announcement?: Record<Locale,string>; heroTitle?: Record<Locale,string>; heroImage?: string; heroHref?: string; promises?: HomePromise[]; about?: Record<Locale,string>[]; newCollectionIds?: string[]; popularIds?: string[] };
+type HomeContent = { layout?: string; announcement?: Record<Locale,string>; heroTitle?: Record<Locale,string>; heroImage?: string; heroHref?: string; promises?: HomePromise[]; about?: Record<Locale,string>[]; newCollectionIds?: string[]; popularIds?: string[]; location?: { line1?: string; line2?: string; mapQuery?: string } };
 
 function liveHome(home: HomeContent | null) {
   const live = home?.layout === 'live' ? home : null;
@@ -53,6 +53,11 @@ function liveHome(home: HomeContent | null) {
     about: live?.about?.length ? live.about : aboutParagraphs,
     newCollectionIds: live?.newCollectionIds || [],
     popularIds: live?.popularIds || [],
+    location: {
+      line1: live?.location?.line1 || shopAddress[0],
+      line2: live?.location?.line2 || shopAddress[1],
+      mapQuery: live?.location?.mapQuery || shopMapQuery,
+    },
   };
 }
 
@@ -86,12 +91,15 @@ const copyProduct = (product:Product, locale:Locale) => product.title[locale];
 
 function SocialIcon({ id }: { id: string }) {
   if (id === "facebook") return <svg className="social-glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.1 8.5h-2.2V7.1c0-.5.3-.7.8-.7H15V4.2h-2.2C10.4 4.2 9.6 5.8 9.6 7.3v1.2H7.8V11h1.8v8.2h2.7V11h2.2l.6-2.5z"/></svg>;
-  if (id === "x") return <svg className="social-glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.2 3.2h2.6l-5.7 6.5 6.7 8.9h-5.2l-4.1-5.3-4.7 5.3H4.2l6.1-7L3.8 3.2h5.4l3.7 4.9 4.3-4.9zm-.9 13.8h1.4L7.8 4.6H6.3l9.9 12.4z"/></svg>;
+  if (id === "email") return <svg className="social-glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5L4 8V6l8 5 8-5v2z"/></svg>;
   return <svg className="social-glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 7.4A4.6 4.6 0 1 0 12 16.6 4.6 4.6 0 0 0 12 7.4zm0 7.6a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/><path fill="currentColor" d="M17.4 3.6H6.6A3 3 0 0 0 3.6 6.6v10.8a3 3 0 0 0 3 3h10.8a3 3 0 0 0 3-3V6.6a3 3 0 0 0-3-3zm1.4 13.8a1.4 1.4 0 0 1-1.4 1.4H6.6a1.4 1.4 0 0 1-1.4-1.4V6.6a1.4 1.4 0 0 1 1.4-1.4h10.8a1.4 1.4 0 0 1 1.4 1.4v10.8z"/><circle cx="17.2" cy="6.7" r="1" fill="currentColor"/></svg>;
 }
 
 function SocialIcons() {
-  return <div className="social-icons">{socialLinks.map((item) => <a key={item.id} className={`social-icon social-${item.id}`} href={item.href || "#"} target={item.href ? "_blank" : undefined} rel={item.href ? "noreferrer" : undefined} aria-label={item.label} onClick={item.href ? undefined : (event) => event.preventDefault()}><SocialIcon id={item.id}/></a>)}</div>;
+  return <div className="social-icons">{socialLinks.map((item) => {
+    const external = item.href.startsWith("http");
+    return <a key={item.id} className={`social-icon social-${item.id}`} href={item.href || "#"} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined} aria-label={item.label} onClick={item.href ? undefined : (event) => event.preventDefault()}><SocialIcon id={item.id}/></a>;
+  })}</div>;
 }
 
 function WhatsAppIcon() {
@@ -474,6 +482,9 @@ function FAQ() {
 
 function Contact() {
   const { t, locale } = useStore();
+  const { home } = useCatalog();
+  const place = liveHome(home).location;
+  const map = mapFromQuery(place.mapQuery);
   const [sent,setSent]=useState(false);
   const [pending,setPending]=useState(false);
   const [error,setError]=useState('');
@@ -499,15 +510,15 @@ function Contact() {
       <div className="visit-copy">
         <p className="eyebrow">MARRAKECH</p>
         <h1>{visitTitle}</h1>
-        <address>{shopAddress.map((line) => <span key={line}>{line}</span>)}</address>
+        <address><span>{place.line1}</span><span>{place.line2}</span></address>
         <p><a href={`tel:${shopPhone}`}>{shopPhone}</a></p>
         {shopEmails.map((email) => <p key={email}><a href={`mailto:${email}`}>{email}</a></p>)}
         <div className="about-actions">
-          <a className="button-primary" href={shopMapLink} target="_blank" rel="noreferrer">{locale === 'fr' ? 'Ouvrir la carte' : locale === 'ar' ? 'افتح الخريطة' : 'Open the map'}</a>
+          <a className="button-primary" href={map.link} target="_blank" rel="noreferrer">{locale === 'fr' ? 'Ouvrir la carte' : locale === 'ar' ? 'افتح الخريطة' : 'Open the map'}</a>
         </div>
       </div>
       <div className="visit-map">
-        <iframe title={visitTitle} src={shopMapEmbed} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
+        <iframe title={visitTitle} src={map.embed} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
       </div>
     </section>
     <section className="content-page"><h2>{writeTitle}</h2><div className="contact-grid"><div className="notice-box"><p><a href={`tel:${shopPhone}`}>{shopPhone}</a></p>{shopEmails.map((email) => <p key={email}><a href={`mailto:${email}`}>{email}</a></p>)}<p><a href={whatsappHref} target="_blank" rel="noreferrer">WhatsApp</a></p></div><div>{sent?<div className="success-message" data-testid="text-contact-sent">{t('contactSent')}</div>:<form onSubmit={submit}><div className="form-field"><label htmlFor="contact-name">{t('name')}</label><input required id="contact-name" name="name" data-testid="input-contact-name"/></div><div className="form-field"><label htmlFor="contact-email">{t('email')}</label><input required type="email" id="contact-email" name="email" data-testid="input-contact-email"/></div><div className="form-field"><label htmlFor="contact-message">{t('message')}</label><textarea required id="contact-message" name="message" data-testid="input-contact-message"/></div>{error&&<p className="form-error" data-testid="text-contact-error">{error}</p>}<button className="button-primary" disabled={pending} data-testid="button-contact-submit">{t('send')} <ArrowRight size={14}/></button></form>}</div></div></section>
