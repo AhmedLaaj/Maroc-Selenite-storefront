@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { pool } from "@workspace/db";
-import { clearAdminCookie, passwordsMatch, requireAdmin, setAdminCookie } from "../lib/auth";
+import { clearAdminCookie, passwordsMatch, requireAdmin, sessionSecret, setAdminCookie } from "../lib/auth";
+import { clearLoginFailures, loginBlocked, noteLoginFailure } from "../lib/rate-limit";
 import { loadMessages, loadOrders, loadStore } from "../lib/catalog";
 import { publicUrl, readUpload, writePlainImage, writeProductImages } from "../lib/images";
 import { rebuildWatermarks } from "../lib/bootstrap";
@@ -16,11 +17,21 @@ router.post("/login", (req, res) => {
     res.status(503).json({ message: "ADMIN_PASSWORD n'est pas défini" });
     return;
   }
+  if (!sessionSecret()) {
+    res.status(503).json({ message: "ADMIN_SESSION_SECRET n'est pas défini" });
+    return;
+  }
+  if (loginBlocked(req)) {
+    res.status(429).json({ message: "Trop de tentatives. Réessayez plus tard." });
+    return;
+  }
   const password = z.object({ password: z.string() }).safeParse(req.body);
   if (!password.success || !passwordsMatch(password.data.password)) {
+    noteLoginFailure(req);
     res.status(401).json({ message: "Mot de passe incorrect" });
     return;
   }
+  clearLoginFailures(req);
   setAdminCookie(res);
   res.json({ ok: true });
 });

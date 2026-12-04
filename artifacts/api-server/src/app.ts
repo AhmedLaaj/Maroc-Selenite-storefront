@@ -1,13 +1,46 @@
 import path from "node:path";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
-import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { uploadRoot } from "./lib/images";
 
 const app: Express = express();
+
+app.set("trust proxy", 1);
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  next();
+});
+app.use((req, res, next) => {
+  const origin = req.header("origin");
+  if (origin && originAllowed(origin, req.header("host"))) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Vary", "Origin");
+    if (req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Methods", "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", req.header("access-control-request-headers") || "content-type");
+      res.status(204).end();
+      return;
+    }
+  }
+  next();
+});
+
+function originAllowed(origin: string, host: string | undefined) {
+  const extras = (process.env.APP_ORIGINS || "").split(",").map((item) => item.trim()).filter(Boolean);
+  if (extras.includes(origin)) return true;
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
 
 app.use(
   pinoHttp({
@@ -29,7 +62,6 @@ app.use(
   }),
 );
 app.use(cookieParser());
-app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(uploadRoot()));

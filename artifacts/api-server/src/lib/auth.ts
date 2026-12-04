@@ -4,8 +4,17 @@ import type { Request, Response, NextFunction } from "express";
 const COOKIE = "maroc_admin";
 const WEEK = 60 * 60 * 24 * 7;
 
+export function sessionSecret() {
+  const configured = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") return null;
+  return "maroc-dev-session";
+}
+
 function secret() {
-  return process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || "maroc-dev-session";
+  const value = sessionSecret();
+  if (!value) throw new Error("ADMIN_SESSION_SECRET n'est pas défini");
+  return value;
 }
 
 function sign(body: string) {
@@ -13,6 +22,7 @@ function sign(body: string) {
 }
 
 export function readAdmin(req: Request) {
+  if (!sessionSecret()) return false;
   const raw = req.cookies?.[COOKIE];
   if (typeof raw !== "string" || !raw.includes(".")) return false;
   const [body, mac] = raw.split(".");

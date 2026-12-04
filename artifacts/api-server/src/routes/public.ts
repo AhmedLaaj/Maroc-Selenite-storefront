@@ -3,6 +3,8 @@ import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { pool } from "@workspace/db";
 import { loadStore } from "../lib/catalog";
+import { notifyOrder } from "../lib/mail";
+import { limitPublicPosts } from "../lib/rate-limit";
 
 const router: IRouter = Router();
 
@@ -39,7 +41,7 @@ const contactSchema = z.object({
   message: z.string().trim().min(1).max(4000),
 });
 
-router.post("/contact-messages", async (req, res) => {
+router.post("/contact-messages", limitPublicPosts("contact"), async (req, res) => {
   const parsed = contactSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ message: "Message incomplet" });
@@ -53,7 +55,7 @@ router.post("/contact-messages", async (req, res) => {
   res.status(201).json({ id });
 });
 
-router.post("/order-requests", async (req, res) => {
+router.post("/order-requests", limitPublicPosts("order"), async (req, res) => {
   const parsed = orderSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ message: "Demande incomplète" });
@@ -80,6 +82,19 @@ router.post("/order-requests", async (req, res) => {
       [randomUUID(), id, line.product.id, line.product.title.fr, line.quantity, line.product.price, line.product.dimensions || ""],
     );
   }
+  await notifyOrder({
+    name: parsed.data.name,
+    email: parsed.data.email,
+    phone: parsed.data.phone,
+    city: parsed.data.city,
+    note: parsed.data.note,
+    lines: chosen.map((line) => ({
+      title: line.product.title.fr,
+      quantity: line.quantity,
+      unitPrice: line.product.price,
+      dimensions: line.product.dimensions || "",
+    })),
+  });
   res.status(201).json({ id });
 });
 

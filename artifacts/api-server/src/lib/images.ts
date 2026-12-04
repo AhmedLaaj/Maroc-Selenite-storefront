@@ -50,12 +50,27 @@ export function readUpload(req: Request): Promise<{ buffer: Buffer; filename: st
     busboy.on("error", fail);
     busboy.on("finish", () => {
       if (settled) return;
-      settled = true;
-      if (!chunks.length) {
-        reject(new Error("Aucun fichier"));
-        return;
-      }
-      resolve({ buffer: Buffer.concat(chunks), filename, mime });
+      void (async () => {
+        if (!chunks.length) {
+          fail(new Error("Aucun fichier"));
+          return;
+        }
+        const buffer = Buffer.concat(chunks);
+        try {
+          const meta = await sharp(buffer, { failOn: "error" }).metadata();
+          const allowed = new Set(["jpeg", "png", "webp", "gif"]);
+          if (!meta.format || !allowed.has(meta.format)) {
+            fail(new Error("Fichier image invalide"));
+            return;
+          }
+        } catch {
+          fail(new Error("Fichier image invalide"));
+          return;
+        }
+        if (settled) return;
+        settled = true;
+        resolve({ buffer, filename, mime });
+      })();
     });
     req.pipe(busboy);
   });

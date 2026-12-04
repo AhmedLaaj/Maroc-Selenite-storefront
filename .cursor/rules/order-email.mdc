@@ -1,0 +1,19 @@
+---
+description: Order email is built but paused until the owner mailbox exists
+alwaysApply: true
+---
+
+# Order email is paused
+
+The bag-request email is already implemented in `artifacts/api-server/src/lib/mail.ts` and called after a request is saved. Do not remove it, and do not send mail yet.
+
+The website owner has not created the mailbox. `marocselenite@gmail.com` was only the planned address. `contact@marocselenite.com` is not the notification inbox. `SMTP_PASS` is empty on purpose. While it is empty, a request is still saved in Demandes and the email is skipped.
+
+When the owner creates the mailbox, resume only the setup:
+
+- Set `SMTP_USER` and `NOTIFY_EMAIL` to that address.
+- Set `SMTP_PASS` to that mailbox’s app password. Never commit the password.
+- Keep `SMTP_HOST=smtp.gmail.com` and `SMTP_PORT=587` if the mailbox is Gmail.
+- On Coolify, add these as runtime variables next to `ADMIN_PASSWORD`. Do not deploy until asked.
+
+Leave contact-form messages in Messages only unless the user asks for those emails too.

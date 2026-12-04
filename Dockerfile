@@ -55,9 +55,13 @@ COPY --from=build /app/artifacts/maroc-selenite-storefront/dist/public /app/publ
 COPY artifacts/maroc-selenite-storefront/public/selenite-bowl.png artifacts/maroc-selenite-storefront/public/selenite-lifestyle-hero.png artifacts/maroc-selenite-storefront/public/atelier-hero.png /app/seed-assets/
 
 # One process serves /api, /uploads, and the storefront. Keep Coolify's exposed port at 80.
-# On Coolify, add Postgres, set DATABASE_URL and ADMIN_PASSWORD, set UPLOAD_DIR=/data/uploads,
+# On Coolify, add Postgres, set DATABASE_URL, ADMIN_PASSWORD, and a separate ADMIN_SESSION_SECRET,
+# set UPLOAD_DIR=/data/uploads,
 # and attach a persistent volume at /data/uploads. Leave COOKIE_SECURE unset on the http preview.
 # Set COOKIE_SECURE=true only when the public site is served over HTTPS.
+# For order emails set SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=marocselenite@gmail.com,
+# NOTIFY_EMAIL=marocselenite@gmail.com, and SMTP_PASS to the Gmail app password. Leave SMTP_PASS
+# unset until that password exists; the request is still saved.
 ENV PORT=80
 ENV NODE_ENV=production
 ENV STATIC_DIR=/app/public-site

@@ -2,11 +2,14 @@
 # Coolify does not use this file. After deploying the image there:
 # - add a Postgres database and set DATABASE_URL
 # - set ADMIN_PASSWORD
+# - set ADMIN_SESSION_SECRET to a long random value that is not the admin password
 # - set UPLOAD_DIR=/data/uploads
 # - attach a persistent volume at /data/uploads
 # - keep the container port at 80
 # - leave COOKIE_SECURE unset on the http sslip.io preview
 # - set COOKIE_SECURE=true only for the HTTPS domain
+# - set SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=marocselenite@gmail.com, and NOTIFY_EMAIL=marocselenite@gmail.com
+# - set SMTP_PASS to the Gmail app password; leave it unset until that password exists
 services:
   db:
     image: postgres:16
@@ -29,9 +32,15 @@ services:
     environment:
       DATABASE_URL: postgres://maroc:maroc@db:5432/maroc
       ADMIN_PASSWORD: maroc-preview
+      ADMIN_SESSION_SECRET: local-only-session-secret
       UPLOAD_DIR: /data/uploads
       PORT: "80"
       COOKIE_SECURE: "false"
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "587"
+      SMTP_USER: marocselenite@gmail.com
+      SMTP_PASS: ""
+      NOTIFY_EMAIL: marocselenite@gmail.com
     volumes:
       - uploads:/data/uploads
     depends_on:
