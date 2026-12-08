@@ -108,7 +108,7 @@ function WhatsAppIcon() {
 }
 
 function Brand({ mark = false }: { mark?: boolean }) {
-  return <Link href="/" className="brand" data-testid={mark ? "link-brand" : undefined}><span className="brand-flame" aria-hidden="true"/><span><span className="brand-main">SÉLÉNITE</span><span className="brand-sub">ARTISANAT</span></span></Link>;
+  return <Link href="/" className="brand" data-testid={mark ? "link-brand" : undefined}><img className="brand-mark" src={mark ? "/logo-mark.png" : "/logo-mark-light.png"} alt="" /><img className="brand-word" src={mark ? "/logo-word.png" : "/logo-word-light.png"} alt="Sélénite Artisanat" /></Link>;
 }
 
 function Header() {
